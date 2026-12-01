@@ -46,6 +46,7 @@
     "tools",
     "skills",
     "scripts/list-errors.mjs",
+    "scripts/check-project.mjs",
     "cordis.patch.yml",
     "locale/*.json",
     "docs",

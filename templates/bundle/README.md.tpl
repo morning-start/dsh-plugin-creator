@@ -12,11 +12,13 @@ Generated from the `@morning-start/dsh-plugin-creator` bundle template.
 
 `checks.json` ships with this project so the rules it should not have to rediscover are already declared: relative documentation links resolve, the locale files carry the same keys, the entry and patch exist, and every file in the tree is inside `package.json` `files`.
 
-Run them with the `dsh_project_check` tool from `@morning-start/dsh-plugin-creator`, or with its `scripts/check-project.mjs`:
+Run them with the `dsh_project_check` tool (it is mounted in Creator mode), or with the same check from the toolkit's own script:
 
 ```
-node <@morning-start/dsh-plugin-creator>/scripts/check-project.mjs .
+node <toolkit>/scripts/check-project.mjs .
 ```
+
+`<toolkit>` is wherever `@morning-start/dsh-plugin-creator` lives: the checkout you generated from, or `<profile>/node_modules/@morning-start/dsh-plugin-creator` when it is installed as a bundle. The script ships inside the package, so either works. Without the tool and without the script, nothing enforces `checks.json` — the file alone does not run itself.
 
 Add your own rules as the project grows — architecture boundaries are the usual next one; the rule reference is `@morning-start/dsh-plugin-creator`'s `docs/CHECKS.md`.
 

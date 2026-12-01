@@ -4,6 +4,14 @@
 
 规则是数据：项目根放一个 `checks.json`，`dsh_project_check` 或 `node scripts/check-project.mjs` 执行它。
 
+**两者不是一回事，别指望一个代替另一个。** `dsh_project_check` 是工具，**只在创造模式的预设里挂载**——标准模式、其它预设的会话里根本没有这个工具，`cordis.patch.yml` 里 `creator-tools` 那一行就在 `preset-cordis` 之内。脚本则是随包发布的一个文件，任何会话都能用路径调用：
+
+```text
+<profile>/node_modules/@morning-start/dsh-plugin-creator/scripts/check-project.mjs
+```
+
+`checks.json` 自己不会跑。既没有工具、又没找到脚本，等于**这道门禁没跑**——`npm test` 绿了也不代表边界守住了。
+
 ## 为什么是「项目声明」而不是「工具内置」
 
 不同项目的分层不一样：有的按 `contracts/domain/application/infrastructure/composition` 分，有的根本没有分层；有的 `lib/` 不许 import 第三方包，有的就是靠第三方包。**边界属于项目**，工具只提供规则类型和执行器。
