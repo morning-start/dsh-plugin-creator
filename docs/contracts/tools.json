@@ -728,6 +728,7 @@
               "list",
               "create",
               "start",
+              "launch",
               "open",
               "status",
               "fix-workspace",
@@ -737,7 +738,7 @@
               "stop",
               "remove"
             ],
-            "description": "list the sandboxes; create a new one; start it; print the command for the user; probe it; point its workspace at the sandbox copy; request a path from it; copy data into it; save or show the global test model; stop it; remove it."
+            "description": "list the sandboxes; create a new one; start it and wait for the URL; launch it detached with no wait; print the command for the user; probe it; point its workspace at the sandbox copy; request a path from it; copy data into it; save or show the global test model; stop it; remove it."
           },
           "name": {
             "type": "string",
@@ -745,7 +746,11 @@
           },
           "project": {
             "type": "string",
-            "description": "Project root whose tmp/sandboxes holds the sandboxes. Defaults to the session working directory."
+            "description": "Project root whose .dsh-sandbox.json indexes the sandboxes. Defaults to the session working directory."
+          },
+          "dataRoot": {
+            "type": "string",
+            "description": "Where sandbox data lives. Defaults to <system temp>/dsh-sandboxes; override only for tests or to relocate the store."
           },
           "plugin": {
             "type": "string",

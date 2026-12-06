@@ -63,7 +63,12 @@ if (!checkValue.ok) throw new Error(`${target} failed its structural check`)
 // The sandbox tool shares lib/sandbox.js with the CLI; try-sandbox.mjs covers the
 // engine, this only proves the tool is wired to it and reports an empty project.
 const sandbox = registered.get('dsh_sandbox')
-const sandboxEmpty = await sandbox.execute({ action: 'list', project: join(repo, 'tmp', 'empty-project') }, {})
+// Sandbox data lives under the system temp directory now, shared by every
+// project on the machine — so "empty" has to be an isolated data root, not
+// merely an empty project.
+const emptyData = join(repo, 'tmp', 'empty-sandbox-data')
+rmSync(emptyData, { recursive: true, force: true })
+const sandboxEmpty = await sandbox.execute({ action: 'list', project: join(repo, 'tmp', 'empty-project'), dataRoot: emptyData }, {})
 if (!sandboxEmpty.summary.includes('No sandboxes')) throw new Error(`dsh_sandbox list on an empty project said: ${sandboxEmpty.summary}`)
 let sandboxUnknown = 'threw'
 try {

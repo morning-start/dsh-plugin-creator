@@ -105,12 +105,15 @@ README 讲能力，这个文件讲**具体是哪个工具、什么参数、边�
 
 管理项目自己的测试沙盒。所有操作都先校验 `sandbox.json` 的归属，跨项目会被拒绝。
 
+**布局**：索引在项目根 `.dsh-sandbox.json`（git 忽略），数据在 `<系统临时目录>/dsh-sandboxes/<id>/`（`home/` 即 `DSH_HOME`）。这样沙盒不在被 `link:` 的插件树里，**递归问题从根上消失**。
+
 | `action` | 参数 | 作用 |
 |---|---|---|
-| `list` | `project?` | 列出沙盒：端口、profile、有没有模型、标记是否正常；顺带报「磁盘有但登记表没有」的文件夹 |
+| `list` | `project?`、`dataRoot?` | 列出沙盒：端口、profile、有没有模型、工作区；标出 `missing`（目录被清）与未登记的孤儿目录 |
 | `create` | `name`、`plugin?`、`project?` | 建 home + 工作区、复制 profile、`link:` 装插件、分配项目内唯一端口 |
 | `start` | `name`、`waitMs?` | 起实例并**返回 URL**（agent 可直接打契约）；已在跑则返回已有 URL |
-| `open` | `name` | 只打印给用户的两行命令（他要自己开、自己加模型时用） |
+| `launch` | `name` | **脱离启动、不等 URL**：home / 工作区 / 端口全部取自索引，URL 由宿主窗口自己打印 |
+| `open` | `name` | 只打印启动命令，按调用方的 shell 生成（PowerShell / sh / cmd） |
 | `status` | `name` | 探活 + HTTP 状态；端口上坐着陌生进程时会点出来 |
 | `fix-workspace` | `name` | 把宿主登记的默认工作区指到沙盒副本（要页面先加载过一次） |
 | `http` | `name`、`path`、`method?`、`body?` | 带会话 token 请求路径；返回状态码 / content-type / 正文前 4000 字符，**正文里的 token 替换成 `{{token}}`** |

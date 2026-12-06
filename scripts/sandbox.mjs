@@ -1,244 +1,191 @@
 #!/usr/bin/env node
 /**
- * CLI front over `lib/sandbox.js` — the same engine the `dsh_sandbox` tool uses.
+ * Start a sandbox from the project's own index — no environment variables typed
+ * by hand.
  *
- *   node scripts/sandbox.mjs list
- *   node scripts/sandbox.mjs create model --plugin <dir>
- *   node scripts/sandbox.mjs start model            # launch it, print the URL
- *   node scripts/sandbox.mjs open model             # print the command for the user
- *   node scripts/sandbox.mjs status model
- *   node scripts/sandbox.mjs fix-workspace model
- *   node scripts/sandbox.mjs stop model
- *   node scripts/sandbox.mjs remove model --yes
+ *   node scripts/sandbox.mjs list                    read .dsh-sandbox.json
+ *   node scripts/sandbox.mjs up   <name> [options]   reuse (or create) and launch
+ *   node scripts/sandbox.mjs open <name>             print the commands, start nothing
+ *   node scripts/sandbox.mjs down <name>             stop the process by port
+ *   node scripts/sandbox.mjs rm   <name>             delete the data and the row
  *
- * Sandboxes live in <project>/tmp/sandboxes/<name>/ with their own DSH_HOME,
- * profile, port, and workspace copy, and they are never recreated implicitly.
+ * `up` is the point of this file: it reads the index in the current directory,
+ * takes the DSH_HOME and the working directory from the same record, and launches
+ * the host. The alternative — printing a snippet the user pastes — is how the
+ * home and the working directory drift apart between sessions.
  */
 
-import { Sandboxes } from '../lib/sandbox.js'
+import { resolve } from 'node:path'
+import { Sandboxes, shellFlavour, startCommands } from '../lib/sandbox.js'
 
-const FIRST_COLUMNS = { name: 12, port: 6, profile: 18 }
+const [, , command, ...rest] = process.argv
 
-function projectRoot() {
-  const index = process.argv.indexOf('--project')
-  if (index >= 0 && process.argv[index + 1] !== undefined) return process.argv[index + 1]
-  return process.cwd()
-}
+const FLAGS_WITH_VALUE = ['--desc', '--description', '--workspace', '--profile', '--port', '--plugin', '--project']
 
-function flag(name) {
-  const index = process.argv.indexOf(name)
-  return index >= 0 ? process.argv[index + 1] : undefined
-}
-
-function row(name, port, profile, model) {
-  return `${String(name).padEnd(FIRST_COLUMNS.name)} ${String(port).padEnd(FIRST_COLUMNS.port)} ${String(profile).padEnd(FIRST_COLUMNS.profile)} ${model}`
-}
-
-function modelLabel(state) {
-  if (state === 'configured') return 'model: yes'
-  if (state === 'none') return 'model: no'
-  return 'model: no (no credentials file)'
-}
-
-function printList(sandboxes) {
-  const state = sandboxes.list()
-  console.log(`project ${state.project}`)
-  console.log(`root    ${state.directory}\n`)
-  if (state.sandboxes.length === 0) {
-    console.log('No sandboxes yet. Create one with: node scripts/sandbox.mjs create <name>')
-  } else {
-    console.log(row('name', 'port', 'profile', 'model'))
-    for (const item of state.sandboxes) {
-      const note = item.note.length > 0 ? `  [${item.note}]` : ''
-      console.log(`${row(item.name, item.port, item.profile, modelLabel(item.model))}${note}`)
+function parse(argv) {
+  const positional = []
+  const options = {}
+  for (let index = 0; index < argv.length; index++) {
+    const token = argv[index]
+    if (token.startsWith('--')) {
+      const [rawKey] = token.slice(2).split('=')
+      const key = rawKey === 'description' ? 'desc' : rawKey
+      if (token.includes('=')) {
+        options[key] = token.slice(token.indexOf('=') + 1)
+      } else if (FLAGS_WITH_VALUE.includes(token)) {
+        options[key] = argv[index + 1]
+        index++
+      } else {
+        options[key] = true
+      }
+      continue
     }
-    console.log('\nReuse one with: node scripts/sandbox.mjs start <name>')
+    positional.push(token)
   }
-  if (state.unregistered.length > 0) {
-    console.log('\nFolders not in the register:')
-    for (const item of state.unregistered) {
-      console.log(`  ${item.name} (${item.owner === null ? 'no marker' : item.owner === state.project ? 'this project' : `project ${item.owner}`}) — delete it, or create the sandbox again`)
-    }
+  return { positional, options }
+}
+
+const { positional, options } = parse(rest)
+const name = positional[0]
+const project = resolve(options.project ?? process.cwd())
+const sandboxes = new Sandboxes(project)
+
+function needName() {
+  if (name === undefined) {
+    console.error(`${command} needs a sandbox name. Run "sandbox.mjs list" to see them.`)
+    process.exit(2)
   }
-  if (state.missing.length > 0) {
-    console.log('\nRegistered sandboxes whose folder is gone:')
-    for (const name of state.missing) console.log(`  ${name} — remove it with: node scripts/sandbox.mjs remove ${name} --yes`)
-  }
+  return name
 }
 
 async function main() {
-  const [command, name] = process.argv.slice(2)
-  const sandboxes = new Sandboxes(projectRoot())
-
   switch (command) {
-    case 'list':
-      return printList(sandboxes)
+    case undefined:
+    case 'help':
+    case '--help': {
+      console.log(`Usage:
+  node scripts/sandbox.mjs list
+  node scripts/sandbox.mjs up   <name> [--desc "…"] [--workspace <dir>] [--port 3101] [--plugin <dir>]
+  node scripts/sandbox.mjs open <name>
+  node scripts/sandbox.mjs down <name>
+  node scripts/sandbox.mjs rm   <name> [--yes]
 
-    case 'create': {
-      if (name === undefined) throw new Error('create needs a sandbox name')
-      const created = await sandboxes.create(name, { plugin: flag('--plugin') })
-      console.log(`Created sandbox "${created.name}"`)
-      console.log(`  home      ${created.home}`)
-      console.log(`  workspace ${created.workspace}`)
-      console.log(`  profile   ${created.profile}`)
-      console.log(`  port      ${created.port}`)
-      console.log(`  plugin    ${created.installed ? `link:${created.plugin}` : `not installed (${created.plugin} is not a package directory)`}`)
-      console.log(`\nStart it with: node scripts/sandbox.mjs start ${created.name}`)
+Index:    <project>/.dsh-sandbox.json      (git-ignored; names, ports, descriptions)
+Data:     <system temp>/dsh-sandboxes/<id>/ (home/ = DSH_HOME, workspace/)
+
+"up" reuses the sandbox if the index has it and its folder still exists, rebuilds
+it in place when the temp directory was cleaned, and creates it otherwise.`)
       return
     }
 
-    case 'start': {
-      if (name === undefined) throw new Error('start needs a sandbox name')
-      const started = await sandboxes.start(name, { timeoutMs: Number(flag('--wait') ?? 45_000) })
-      if (started.alreadyRunning) {
-        console.log(`Sandbox "${name}" is already running on port ${started.url === undefined ? '?' : new URL(started.url).port}.`)
+    case 'list': {
+      const state = sandboxes.list()
+      if (state.sandboxes.length === 0) {
+        console.log(`No sandboxes recorded in ${state.index}\nCreate one with: node scripts/sandbox.mjs up <name>`)
       } else {
-        console.log(`Sandbox "${name}" is running (pid ${started.pid}).`)
+        console.log(`Sandboxes in ${state.project}`)
+        console.log(`index: ${state.index}`)
+        console.log(`data:  ${state.directory}\n`)
+        for (const item of state.sandboxes) {
+          const presence = state.missing.includes(item.name) ? 'MISSING' : 'ok'
+          const model = item.model === 'configured' ? 'model yes' : 'model no'
+          console.log(`  ${item.name.padEnd(14)} ${presence.padEnd(8)} port ${String(item.port).padEnd(5)} ${item.profile.padEnd(12)} ${model}`)
+          if (item.note !== undefined && item.note.length > 0) console.log(`  ${''.padEnd(14)} ${item.note}`)
+        }
       }
-      if (started.url !== undefined) console.log(`  url  ${started.url}`)
-      console.log(`  log  ${started.logPath}`)
-      if (started.workspace === 'patched') console.log('  note workspace.json was rewritten to the sandbox workspace; reload the page')
-      if (started.model !== 'configured') {
-        console.log('\nNo model yet: open the URL above and add one in Settings → Models.')
+      if (state.missing.length > 0) {
+        console.log('\nMissing: the folder is gone (the temp directory was cleaned). `up <name>` rebuilds it in place; `rm <name>` forgets it.')
+      }
+      if (state.unregistered.length > 0) {
+        console.log('\nData with no index row (left behind by a lost or edited index):')
+        for (const item of state.unregistered) console.log(`  ${item.name}  owner ${item.owner ?? 'unknown'}`)
+        console.log('  Remove one with: node scripts/sandbox.mjs rm <id>')
+      }
+      return
+    }
+
+    case 'up': {
+      const target = needName()
+      const existing = sandboxes.read().sandboxes[target]
+      let entry
+      let how
+      if (existing !== undefined && sandboxes.list().missing.includes(target)) {
+        entry = await rebuild(target, existing)
+        how = 'rebuilt in place (the folder had been cleaned)'
+      } else if (existing !== undefined) {
+        entry = existing
+        how = 'reused'
+      } else {
+        const created = await create(target)
+        entry = sandboxes.read().sandboxes[target]
+        how = created.reused ? 'reused' : 'created'
+      }
+
+      const launched = sandboxes.launch(target)
+      console.log(`Sandbox "${target}" ${how}.`)
+      console.log(`  home      ${launched.home}`)
+      console.log(`  workspace ${launched.workspace}`)
+      console.log(`  profile   ${entry.profile}   port ${entry.port}   pid ${launched.pid}`)
+      console.log('\nThe URL appears in the host window; the page shows the token in its address.')
+      if (sandboxes.modelState(target) !== 'configured') {
+        console.log('\nNo model yet: add one in Settings → Models inside this sandbox, then save it once')
+        console.log(`with dsh_sandbox { action: 'model', name: '${target}' } so new sandboxes copy it.`)
       }
       return
     }
 
     case 'open': {
-      if (name === undefined) throw new Error('open needs a sandbox name')
-      const opened = sandboxes.open(name)
-      console.log(`Open sandbox "${name}" in your own terminal:\n`)
-      console.log(`  ${opened.command}`)
-      console.log(`  ${opened.command2}`)
-      console.log(`\nThen in the page: Settings → Models → add a model. The credentials land in this sandbox's home`)
-      console.log(`(${opened.home}), so every later open reuses them.`)
-      if (opened.model === 'none') {
-        console.log('\nCurrent state: no model yet. .credentials.yaml exists, but it holds only the browser session,')
-        console.log('so the page will say "choose a model" and messages will not send until one is added.')
-      }
-      if (opened.workspace === 'absent' || opened.workspace === 'empty') {
-        console.log('\nNote: the sandbox workspace is not registered yet. After the page loads once, run:')
-        console.log(`  node scripts/sandbox.mjs fix-workspace ${name}`)
-      }
-      console.log(`\nTo start it here instead (no browser, for probing routes):`)
-      console.log(`  node scripts/sandbox.mjs start ${name}`)
+      const target = needName()
+      const entry = sandboxes.require(target)
+      const flavour = shellFlavour()
+      console.log(startCommands({ home: entry.home, workspace: entry.workspace, profile: entry.profile, port: entry.port }, flavour).join('\n'))
       return
     }
 
-    case 'status': {
-      if (name === undefined) throw new Error('status needs a sandbox name')
-      const status = await sandboxes.status(name)
-      if (!status.running) {
-        console.log(`${name}: not running (port ${status.port} is free)`)
-      } else if (status.http === undefined) {
-        console.log(`${name}: port ${status.port} is in use${status.url === undefined ? ' but no URL was recorded' : ` but the request failed: ${status.error ?? ''}`}`)
-      } else {
-        console.log(`${name}: listening on ${status.port}, HTTP ${status.http} (401 still means alive)`)
-      }
-      if (status.running && status.ours === false) {
-        console.log('note: the listener on that port is not the process this sandbox recorded; `stop` will refuse it')
-      }
+    case 'down': {
+      const target = needName()
+      sandboxes.require(target)
+      const stopped = sandboxes.stop(target, { force: options.force === true })
+      console.log(stopped.stopped ? `Stopped "${target}".` : `Nothing to stop for "${target}".`)
       return
     }
 
-    case 'fix-workspace': {
-      if (name === undefined) throw new Error('fix-workspace needs a sandbox name')
-      const result = sandboxes.patchWorkspace(name)
-      const messages = {
-        absent: 'no storages/workspace.json yet: start the sandbox and load the page once, then run this again',
-        empty: 'the workspaces table is empty: load the page once so the host registers one, then run this again',
-        patched: `pointed the sandbox workspace at the copy; reload the page`,
-        already: 'the sandbox workspace already points at the copy',
+    case 'rm': {
+      const target = needName()
+      const removed = sandboxes.remove(target, { confirmed: options.yes === true })
+      if (removed.confirmed !== true) {
+        console.error(`Refusing to delete "${target}" without --yes. This deletes ${removed.base ?? 'its folder'} and its model credentials.`)
+        process.exit(1)
       }
-      console.log(`${name}: ${messages[result]}`)
+      console.log(removed.stale === true
+        ? `"${target}" was already gone; its index row was removed.`
+        : `Removed "${target}" (folder and index row).`)
       return
     }
-
-    case 'stop': {
-      if (name === undefined) throw new Error('stop needs a sandbox name')
-      const stopped = sandboxes.stop(name, { force: process.argv.includes('--force') })
-      if (stopped.refused) {
-        console.log(`${name}: refusing to stop pid(s) ${stopped.foreign.join(', ')} on port ${stopped.port}.`)
-        console.log('That port is not held by the process this sandbox recorded — it may be the desktop app or')
-        console.log('another instance. Check it, or re-run with --force if you are sure.')
-      } else if (stopped.stopped.length === 0) {
-        console.log(`${name}: nothing listening on port ${stopped.port}`)
-      } else {
-        console.log(`${name}: stopped ${stopped.stopped.length} process(es) on port ${stopped.port}`)
-      }
-      return
-    }
-
-    case 'http': {
-      if (name === undefined) throw new Error('http needs a sandbox name')
-      const result = await sandboxes.http(name, {
-        path: flag('--path'),
-        method: flag('--method'),
-        body: flag('--body'),
-      })
-      console.log(`${result.method} ${result.path} → HTTP ${result.status}${result.contentType === undefined ? '' : ` (${result.contentType})`}`)
-      if (result.location !== undefined) console.log(`location: ${result.location}`)
-      if (result.body.length > 0) console.log(result.body)
-      if (result.truncated) console.log('… truncated')
-      return
-    }
-
-    case 'seed': {
-      if (name === undefined) throw new Error('seed needs a sandbox name')
-      const entries = String(flag('--entries') ?? '').split(',').map(item => item.trim()).filter(item => item.length > 0)
-      const seeded = sandboxes.seed(name, { from: flag('--from'), entries, force: process.argv.includes('--force') })
-      console.log(`seeded "${name}" from ${seeded.source}`)
-      for (const item of seeded.copied) {
-        console.log(`  ${item.entry}: ${item.status}${item.warning === undefined ? '' : ` — ${item.warning}`}`)
-      }
-      return
-    }
-
-    case 'remove': {
-      if (name === undefined) throw new Error('remove needs a sandbox name')
-      const result = sandboxes.remove(name, { confirmed: process.argv.includes('--yes') })
-      if (!result.confirmed) {
-        console.log(`Removing sandbox "${name}" deletes:`)
-        console.log(`  ${result.path}`)
-        console.log(`It belongs to ${result.project} and holds that sandbox's model credentials and plugin versions.`)
-        console.log(`Re-run with --yes to confirm: node scripts/sandbox.mjs remove ${name} --yes`)
-      } else {
-        console.log(`removed sandbox "${name}"`)
-      }
-      return
-    }
-
-    case 'help':
-    case '--help':
-    case '-h':
-    case undefined:
-      return usage()
 
     default:
-      throw new Error(`unknown command "${command}"; run with --help`)
+      console.error(`unknown command "${command}"; run "node scripts/sandbox.mjs help"`)
+      process.exit(2)
   }
 }
 
-function usage() {
-  console.log(`Sandboxes for plugin testing: one project, many instances, reused.
+async function create(target) {
+  const created = await sandboxes.create(target, {
+    plugin: options.plugin,
+    workspace: options.workspace,
+    port: options.port === undefined ? undefined : Number(options.port),
+    description: options.desc,
+  })
+  return created
+}
 
-  node scripts/sandbox.mjs list
-  node scripts/sandbox.mjs create <name> [--plugin <dir>]
-  node scripts/sandbox.mjs start <name> [--wait <ms>]     launch and print the URL
-  node scripts/sandbox.mjs open <name>                    print the command for the user
-  node scripts/sandbox.mjs status <name>
-  node scripts/sandbox.mjs fix-workspace <name>
-  node scripts/sandbox.mjs http <name> [--path /x] [--method GET] [--body <json>]
-  node scripts/sandbox.mjs seed <name> --entries myteam[,skills] [--from <home>] [--force]
-  node scripts/sandbox.mjs stop <name> [--force]
-  node scripts/sandbox.mjs remove <name> [--yes]
-
-Sandboxes live in <project>/tmp/sandboxes/<name>/ with their own DSH_HOME,
-profile, port, and workspace copy. They are never recreated implicitly: the
-model credentials a user adds once stay in the sandbox home.`)
+async function rebuild(target, entry) {
+  // Keep the identity (name, id, description, workspace, port) and only recreate
+  // the folders: the data is what the temp cleaner took, not the intent.
+  return sandboxes.rebuild(target, entry)
 }
 
 main().catch((error) => {
   console.error(`sandbox: ${error instanceof Error ? error.message : String(error)}`)
-  process.exitCode = 1
+  process.exit(1)
 })

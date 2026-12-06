@@ -875,7 +875,7 @@ function targetUrl(args, project) {
   if (args.sandbox === undefined) throw new Error('give either url or sandbox')
 
   if (project === undefined) throw new Error('project is required: this deployment exposes no working directory for the session')
-  const sandboxes = new Sandboxes(project)
+  const sandboxes = new Sandboxes(project, args.dataRoot === undefined ? {} : { dataRoot: String(args.dataRoot) })
   const recorded = sandboxes.recordedUrl(String(args.sandbox))
   if (recorded === undefined) {
     throw new Error(`sandbox "${args.sandbox}" has no recorded URL; start it first (dsh_sandbox action "start")`)
@@ -906,11 +906,12 @@ function sandboxTool(defaultDirectory) {
       properties: {
         action: {
           type: 'string',
-          enum: ['list', 'create', 'start', 'open', 'status', 'fix-workspace', 'http', 'seed', 'model', 'stop', 'remove'],
-          description: 'list the sandboxes; create a new one; start it; print the command for the user; probe it; point its workspace at the sandbox copy; request a path from it; copy data into it; save or show the global test model; stop it; remove it.',
+          enum: ['list', 'create', 'start', 'launch', 'open', 'status', 'fix-workspace', 'http', 'seed', 'model', 'stop', 'remove'],
+          description: 'list the sandboxes; create a new one; start it and wait for the URL; launch it detached with no wait; print the command for the user; probe it; point its workspace at the sandbox copy; request a path from it; copy data into it; save or show the global test model; stop it; remove it.',
         },
         name: { type: 'string', description: 'Sandbox name, lowercase letters, digits, and hyphens. Required for every action except list.' },
-        project: { type: 'string', description: 'Project root whose tmp/sandboxes holds the sandboxes. Defaults to the session working directory.' },
+        project: { type: 'string', description: 'Project root whose .dsh-sandbox.json indexes the sandboxes. Defaults to the session working directory.' },
+        dataRoot: { type: 'string', description: 'Where sandbox data lives. Defaults to <system temp>/dsh-sandboxes; override only for tests or to relocate the store.' },
         plugin: { type: 'string', description: 'For create: the plugin directory to install (link:). Defaults to the project root.' },
         waitMs: { type: 'integer', description: 'For start: how long to wait for the URL before failing. Defaults to 45000.' },
         path: { type: 'string', description: 'For http: the path to request, e.g. "/api/panel/summary". The session token is added for you.' },
@@ -958,7 +959,7 @@ function sandboxTool(defaultDirectory) {
       if (project === undefined) {
         throw new Error('project is required: this deployment exposes no working directory for the session')
       }
-      const sandboxes = new Sandboxes(project)
+      const sandboxes = new Sandboxes(project, args.dataRoot === undefined ? {} : { dataRoot: String(args.dataRoot) })
       const done = (summary, data) => ({ action, ok: true, summary, data })
 
       switch (action) {
@@ -1073,6 +1074,20 @@ function sandboxTool(defaultDirectory) {
             lines.push(`This sandbox has a model. Save it as the global test model (action "model", name "${name}") so the next sandbox copies it instead of asking the user to configure one again.`)
           }
           return done(lines.join('\n'), started)
+        }
+
+        case 'launch': {
+          // Detached and unwaited: the host prints its URL into its own window.
+          // `start` is the variant that waits for the URL so a probe can follow.
+          const launched = sandboxes.launch(name)
+          return done(
+            `Launched sandbox "${name}" (pid ${launched.pid}).\n` +
+              `  home      ${launched.home}\n` +
+              `  workspace ${launched.workspace}\n` +
+              `  port      ${launched.port}\n` +
+              'The URL and token appear in that window. Use action "start" instead when you need the URL back here.',
+            launched,
+          )
         }
 
         case 'open': {

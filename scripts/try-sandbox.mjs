@@ -15,6 +15,10 @@ import { Sandboxes, credentialKeys, launcherHead, resolveLauncher } from '../lib
 
 const repo = fileURLToPath(new URL('..', import.meta.url))
 const project = join(repo, 'tmp', 'test-sandbox-project')
+// Data lives under the temp directory now; point it inside the fixture so a test
+// run never touches the real sandbox store.
+const dataRoot = join(repo, 'tmp', 'test-sandbox-data')
+const devPaths = () => sandboxes.paths('dev')
 const fakeLauncher = join(project, 'fake-dsh.mjs')
 
 const failures = []
@@ -39,6 +43,7 @@ async function expectError(label, body, pattern) {
 }
 
 rmSync(project, { recursive: true, force: true })
+rmSync(dataRoot, { recursive: true, force: true })
 mkdirSync(join(project, 'plugin'), { recursive: true })
 writeFileSync(join(project, 'plugin', 'package.json'), JSON.stringify({ name: 'fake-plugin', version: '0.0.0' }))
 writeFileSync(fakeLauncher, `
@@ -57,7 +62,7 @@ server.listen(port, '127.0.0.1', () => {
 })
 `)
 
-const sandboxes = new Sandboxes(project, { launcher: `${process.execPath} "${fakeLauncher}"` })
+const sandboxes = new Sandboxes(project, { launcher: `${process.execPath} "${fakeLauncher}"`, dataRoot })
 const created = []
 
 try {
@@ -74,10 +79,10 @@ try {
   // allocation came from the range rather than that it got the first port.
   check('port allocated from the range', first.port >= 3100 && first.port < 3200, `got ${first.port}`)
   check('plugin installed', first.installed === true)
-  check('home created', existsSync(join(project, 'tmp', 'sandboxes', 'dev', 'home')))
-  check('workspace created', existsSync(join(project, 'tmp', 'sandboxes', 'dev', 'workspace')))
+  check('home created', existsSync(devPaths().home))
+  check('workspace created', existsSync(devPaths().workspace))
 
-  const marker = JSON.parse(readFileSync(join(project, 'tmp', 'sandboxes', 'dev', 'sandbox.json'), 'utf8'))
+  const marker = JSON.parse(readFileSync(devPaths().marker, 'utf8'))
   check('marker names this project', marker.project === project, `got ${marker.project}`)
   check('marker names the sandbox', marker.sandbox === 'dev')
   check('marker carries the port', marker.port === first.port)
@@ -141,17 +146,17 @@ try {
   mkdirSync(join(seedSource, 'myteam', 'roles'), { recursive: true })
   writeFileSync(join(seedSource, 'myteam', 'roles', 'captain.json'), JSON.stringify({ name: 'captain' }))
   const seeded = sandboxes.seed('dev', { from: seedSource, entries: ['myteam', 'absent'] })
-  check('seed copies a directory', existsSync(join(project, 'tmp', 'sandboxes', 'dev', 'home', 'myteam', 'roles', 'captain.json')))
+  check('seed copies a directory', existsSync(join(devPaths().home, 'myteam', 'roles', 'captain.json')))
   check('seed reports a missing entry', seeded.copied.find(item => item.entry === 'absent')?.status === 'missing')
   check('seed leaves the source alone', existsSync(join(seedSource, 'myteam', 'roles', 'captain.json')))
   await expectError('seeding from the sandbox itself is refused',
-    async () => sandboxes.seed('dev', { from: join(project, 'tmp', 'sandboxes', 'dev', 'home'), entries: ['myteam'] }),
+    async () => sandboxes.seed('dev', { from: devPaths().home, entries: ['myteam'] }),
     /its own home/)
   const credentialsSeed = sandboxes.seed('dev', { from: seedSource, entries: ['myteam'], force: true })
   check('force overwrites an existing entry', credentialsSeed.copied[0].status === 'copied')
 
   console.log('\nlog encoding')
-  const logPath = join(project, 'tmp', 'sandboxes', 'dev', 'open.log')
+  const logPath = devPaths().log
   const utf16 = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('dsh web: http://127.0.0.1:1/?token=utf16\n', 'utf16le')])
   writeFileSync(logPath, utf16)
   check('a UTF-16LE log is still parsed', sandboxes.recordedUrl('dev') === 'http://127.0.0.1:1/?token=utf16', String(sandboxes.recordedUrl('dev')))
@@ -159,7 +164,7 @@ try {
   check('a UTF-8 log is still parsed', sandboxes.recordedUrl('dev') === 'http://127.0.0.1:2/?token=utf8')
 
   console.log('\nownership')
-  const markerPath = join(project, 'tmp', 'sandboxes', 'dev', 'sandbox.json')
+  const markerPath = devPaths().marker
   const original = JSON.parse(readFileSync(markerPath, 'utf8'))
   writeFileSync(markerPath, JSON.stringify({ ...original, project: 'E:/some/other/project' }))
   await expectError('a marker from another project is refused',
@@ -172,7 +177,7 @@ try {
     sandboxes.open('dev').name === 'dev' && existsSync(markerPath))
 
   console.log('\nworkspace')
-  const home = join(project, 'tmp', 'sandboxes', 'dev', 'home')
+  const home = devPaths().home
   mkdirSync(join(home, 'storages'), { recursive: true })
   const workspacePath = join(home, 'storages', 'workspace.json')
   check('absent before the host writes one', sandboxes.patchWorkspace('dev') === 'absent')
@@ -181,7 +186,7 @@ try {
   writeFileSync(workspacePath, JSON.stringify({ tables: { workspaces: { w1: { path: 'C:/Users/someone/Documents/deepseek-harness/default-workspace', title: 'default-workspace' } } } }))
   check('entry patched', sandboxes.patchWorkspace('dev') === 'patched')
   const patched = JSON.parse(readFileSync(workspacePath, 'utf8'))
-  check('path points at the sandbox copy', patched.tables.workspaces.w1.path === join(project, 'tmp', 'sandboxes', 'dev', 'workspace'))
+  check('path points at the sandbox copy', patched.tables.workspaces.w1.path === devPaths().workspace)
   check('title names the sandbox', patched.tables.workspaces.w1.title === `sandbox ${project.split(/[\\/]/).pop()}/dev`, patched.tables.workspaces.w1.title)
   check('patching twice is a no-op', sandboxes.patchWorkspace('dev') === 'already')
 
@@ -195,16 +200,16 @@ try {
   console.log('\nremove')
   const refused = sandboxes.remove('clean', {})
   check('remove needs confirmation', refused.confirmed === false)
-  check('folder survives an unconfirmed remove', existsSync(join(project, 'tmp', 'sandboxes', 'clean')))
+  check('folder survives an unconfirmed remove', existsSync(sandboxes.paths('clean').base))
   const removed = sandboxes.remove('clean', { confirmed: true })
-  check('confirmed remove deletes the folder', removed.confirmed === true && !existsSync(join(project, 'tmp', 'sandboxes', 'clean')))
+  check('confirmed remove deletes the folder', removed.confirmed === true && !existsSync(sandboxes.paths('clean').base))
   check('register drops the entry', sandboxes.list().sandboxes.every(item => item.name !== 'clean'))
 
   // A rename or a manual delete leaves a register entry with no folder, and the
   // cleanup path has to work anyway.
   const orphan = await sandboxes.create('orphan', {})
   created.push('orphan')
-  rmSync(join(project, 'tmp', 'sandboxes', 'orphan'), { recursive: true, force: true })
+  rmSync(sandboxes.paths('orphan').base, { recursive: true, force: true })
   const stale = sandboxes.remove('orphan', { confirmed: true })
   check('remove works when the folder is already gone', stale.confirmed === true && stale.stale === true)
   check('the stale entry is gone', sandboxes.list().sandboxes.every(item => item.name !== 'orphan'))
@@ -264,6 +269,7 @@ try {
     }
   }
   rmSync(project, { recursive: true, force: true })
+  rmSync(dataRoot, { recursive: true, force: true })
 }
 
 if (failures.length > 0) {
