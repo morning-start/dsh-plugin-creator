@@ -900,7 +900,7 @@ function sandboxTool(defaultDirectory) {
   return {
     name: 'dsh_sandbox',
     description:
-      'Manage isolated dsh web sandboxes for testing a plugin: one project can hold several (daily iteration, a clean reproduction, client UI states), each with its own DSH_HOME, profile, port, and workspace copy. Sandboxes are reused across runs — the installed plugin versions and the model credentials the user adds once stay in the sandbox home. `start` launches one and returns its URL so you can probe it immediately; `open` only prints the command for the user, for when they need to add a model themselves.',
+      'Manage isolated dsh web sandboxes for testing a plugin. Each sandbox is a NEW host instance with its own DSH_HOME, profile, port, and workspace copy — this is not the permission sandbox (read-only / workspace-write / danger-full-access), which only limits what the current session may touch and starts nothing. One project can hold several sandboxes (daily iteration, a clean reproduction, client UI states), and they are reused across runs — the installed plugin versions and the model credentials the user adds once stay in the sandbox home. `start` launches one and returns its URL so you can probe it immediately; `launch` starts it detached without waiting; `open` only prints the command for the user, for when they need to add a model themselves.',
     parameters: {
       type: 'object',
       properties: {

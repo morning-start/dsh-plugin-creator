@@ -231,6 +231,29 @@ markdown 里的**相对链接**必须解析得到。跳过 `http(s)://`、`mailt
 
 `exclude` 里的 `errors/` 是硬约束 7：卡片正文要引反例原文。
 
+### `sandbox-conflation`
+
+```jsonc
+{ "id": "docs:sandbox-conflation", "type": "sandbox-conflation",
+  "claims": [
+    { "id": "danger-full-access called isolated",
+      "pattern": "danger-full-access[^。\\n]{0,60}(已隔离|已沙箱化|运行在.{0,6}沙箱|sandboxed)",
+      "excuse": "未隔离|没隔离|没有隔离|不隔离|not sandboxed|绕过" },
+    { "id": "defaultPreset offered without saying it is global",
+      "pattern": "defaultPreset[^。\\n]{0,40}(改成|设为|set to)",
+      "excuse": "全局|所有会话|所有新会话|every session|all sessions" }
+  ] }
+```
+
+**这个名字在这套生态里指两个东西**：权限预设（`read-only` / `workspace-write` / `danger-full-access`，只约束当前会话能碰哪些文件），和测试沙盒（另起一个实例，独立 `DSH_HOME`）。把前者写成后者，会让读者**以为自己在隔离，其实在改正在用的那个环境**。
+
+两个实测过的错误说法：
+
+1. **「`danger-full-access` 说明本会话已经跑在沙箱里」**——它的名字本身就是答案：那就是**没隔离**。见过一次报告，加粗句说“已运行在沙箱化配置里”，下一行自己又说“进程未被隔离”，两句都在同一屏。
+2. **「改 `defaultPreset` 让新会话进沙箱」**——这是**全局改动**，会影响之后所有新会话。不提这一点，读者会以为是给某个项目加沙盒。
+
+`excuse` 是必需的：写「`danger-full-access` 就是没隔离，不要那样说」正是修复本身，不该被判红。第一版没有 `没隔离` 这个变体，规则当场抓到了我们自己刚写的警告句——**误报和真报一起出现，是检验 excuse 写法的机会**。
+
 ### 通用规则（与方案引擎共用）
 
 `file-exists`、`file-absent`、`files-listed`、`placeholder-free`、`json-field`、`frontmatter-name`——语义见 [`SCHEMES.md`](SCHEMES.md)，同一套实现、同一套 pass/warn/fail。

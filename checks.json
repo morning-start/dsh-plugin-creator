@@ -29,6 +29,26 @@
       ]
     },
     {
+      "id": "docs:sandbox-conflation",
+      "type": "sandbox-conflation",
+      "claims": [
+        {
+          "id": "danger-full-access called isolated",
+          "pattern": "danger-full-access[^。\\n]{0,60}(已隔离|已沙箱化|运行在.{0,6}沙箱|sandboxed|is sandboxed)",
+          "excuse": "未隔离|没隔离|没有隔离|不隔离|not sandboxed|绕过"
+        },
+        {
+          "id": "defaultPreset offered without saying it is global",
+          "pattern": "defaultPreset[^。\\n]{0,40}(改成|设为|set to)",
+          "excuse": "全局|所有会话|所有新会话|every session|all sessions"
+        }
+      ],
+      "exclude": [
+        "^tmp/",
+        "^errors/"
+      ]
+    },
+    {
       "id": "locale:parity",
       "type": "locale-parity",
       "files": [
