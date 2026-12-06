@@ -218,6 +218,19 @@ markdown 里的**相对链接**必须解析得到。跳过 `http(s)://`、`mailt
 
 加这条规则的当天它就抓到了 3 个本轮新增却没登记的套件——这正是它存在的理由：新增套件时最容易漏的就是「登记」这一步，而漏了不会有人发现，直到有人以为它跑过了。
 
+### `phantom-command`
+
+```jsonc
+{ "id": "docs:phantom-command", "type": "phantom-command",
+  "patterns": ["(^|[`\\s])dsh\\s+sandbox(\\s|$|`)"], "exclude": ["^tmp/", "^errors/"] }
+```
+
+**文档教人去敲一条宿主没有的命令，比文档缺一段更贵。** 一个会话被要求「启动 dsh sandbox」，去 `dsh --help` 找不到这个子命令，于是手工现搭：建 profile、`pnpm install` 整棵依赖树、手选端口、手敲 `DSH_HOME`。**实测 7 分钟**，而引擎做完同样的准备是秒级的——因为手工把引擎自动化的每一步都重做了一遍。
+
+这条规则扫文档里「`dsh sandbox`」这种写法，命中即红并给出 `file:line`。同时**不误报说明句**：同一行出现「没有 / 不存在 / not a subcommand / does not exist」就跳过——写「宿主没有 `dsh sandbox` 这个子命令」正是修复本身。
+
+`exclude` 里的 `errors/` 是硬约束 7：卡片正文要引反例原文。
+
 ### 通用规则（与方案引擎共用）
 
 `file-exists`、`file-absent`、`files-listed`、`placeholder-free`、`json-field`、`frontmatter-name`——语义见 [`SCHEMES.md`](SCHEMES.md)，同一套实现、同一套 pass/warn/fail。

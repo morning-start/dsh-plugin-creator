@@ -18,6 +18,17 @@
       "document": "AGENTS.md"
     },
     {
+      "id": "docs:phantom-command",
+      "type": "phantom-command",
+      "patterns": [
+        "(^|[`\\s])dsh\\s+sandbox(\\s|$|`)"
+      ],
+      "exclude": [
+        "^tmp/",
+        "^errors/"
+      ]
+    },
+    {
       "id": "locale:parity",
       "type": "locale-parity",
       "files": [
