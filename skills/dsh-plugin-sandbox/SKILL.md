@@ -28,6 +28,26 @@ description: "插件沙盒测试：用 dsh web（不是桌面端）在沙盒里�
 你**不要**去复制用户的凭据，而是把打开沙盒的命令交给用户，让他自己在页面里加一次模型。
 加一次就写进这个沙盒的 home，之后一直复用（见 §3.3）。
 
+**但不必每个沙盒都加一次。** 用户配好一个之后，问他要不要留成**全局测试模型**——这是唯一
+被允许跨沙盒搬运模型的方式，因为它由用户显式授权、来源是用户自己配的沙盒：
+
+```text
+dsh_sandbox { action: 'model', name: '<刚配好的沙盒>' }          # 存成全局源（问过用户再存）
+dsh_sandbox { action: 'model', name: '<沙盒>', apply: true }     # 把全局源推进已存在的沙盒
+dsh_sandbox { action: 'model' }                                 # 看当前是什么（密钥不显示）
+dsh_sandbox { action: 'model', clear: true }                    # 忘掉
+```
+
+存的是**一个 provider 整块**加它的 key（`settings.yaml` 的 `llm-pi-ai.providers.<id>` 与
+`.credentials.yaml` 里对应的 `refs`/`records`）。新建沙盒时自动带上，**不再问**。
+
+三条边界，别越过：
+
+- 沙盒里已有同名 provider → **沙盒自己的赢**，全局那份跳过，不覆盖；
+- 有多个 provider 带凭据 → 工具会拒绝并列候选，**要用户指定**，不替他猜；
+- 全局源在 `~/.dsh/plugin-creator/test-model.json`，key 是**明文**。要告诉用户这一点，
+  别把它当安全存储。
+
 配套资料（按需读，不要一次全读）。注意：references 里的「隔离实例」「`iso-home`」就是本文的「沙盒」「沙盒 home」，那是改名前的写法，事实仍然成立：
 
 | 文件 | 什么时候读 |

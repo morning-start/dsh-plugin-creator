@@ -786,6 +786,10 @@
             "type": "boolean",
             "description": "For model: forget the global test model instead of saving one."
           },
+          "apply": {
+            "type": "boolean",
+            "description": "For model with a name: copy the global test model INTO that existing sandbox (skipped when it already has that provider). Without this, a name captures FROM the sandbox instead."
+          },
           "force": {
             "type": "boolean",
             "description": "For seed: overwrite existing entries. For stop: kill whatever listens on the sandbox port, including the desktop app or another instance — only after the user says so."

@@ -115,7 +115,7 @@ README 讲能力，这个文件讲**具体是哪个工具、什么参数、边�
 | `fix-workspace` | `name` | 把宿主登记的默认工作区指到沙盒副本（要页面先加载过一次） |
 | `http` | `name`、`path`、`method?`、`body?` | 带会话 token 请求路径；返回状态码 / content-type / 正文前 4000 字符，**正文里的 token 替换成 `{{token}}`** |
 | `seed` | `name`、`entries[]`、`from?`、`force?` | 从真实 `DSH_HOME`（默认 `~/.dsh`）只读复制指定条目进来；源不动 |
-| `model` | `name?`、`provider?`、`clear?` | 全局测试模型：带 `name` 时把那个沙盒里配好的模型存成全局源（`provider?` 指定用哪个）；不带参数时报告当前全局源；`clear: true` 忘掉它 |
+| `model` | `name?`、`provider?`、`apply?`、`clear?` | 全局测试模型：带 `name` 时把那个沙盒里配好的模型存成全局源（`provider?` 指定用哪个）；`apply: true` 反过来，把全局源推进这个已存在的沙盒；不带参数时报告当前全局源；`clear: true` 忘掉它 |
 | `stop` | `name`、`force?` | 只杀 `start` 记录的那个 pid；pid 对不上**拒绝**并报出占用者 |
 | `remove` | `name`、`confirm: true` | 删沙盒目录（含模型凭据与已装版本），先停实例 |
 

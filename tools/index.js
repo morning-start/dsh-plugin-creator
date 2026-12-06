@@ -927,6 +927,10 @@ function sandboxTool(defaultDirectory) {
           description: 'For model: which provider to keep as the global test model, when the named sandbox has more than one configured. Omit to be told the candidates.',
         },
         clear: { type: 'boolean', description: 'For model: forget the global test model instead of saving one.' },
+        apply: {
+          type: 'boolean',
+          description: 'For model with a name: copy the global test model INTO that existing sandbox (skipped when it already has that provider). Without this, a name captures FROM the sandbox instead.',
+        },
         force: { type: 'boolean', description: 'For seed: overwrite existing entries. For stop: kill whatever listens on the sandbox port, including the desktop app or another instance — only after the user says so.' },
         confirm: { type: 'boolean', description: 'For remove: must be true. Removing deletes the model credentials added in that sandbox.' },
       },
@@ -988,6 +992,24 @@ function sandboxTool(defaultDirectory) {
             )
           }
           if (name !== undefined) {
+            if (args.apply === true) {
+              // The inverse of capture: push the saved model into a sandbox that
+              // already exists (one created before the global source was set).
+              if (global === undefined) {
+                return done(
+                  'There is no global test model to apply. Save one first: add a model inside a sandbox, then action "model" with that sandbox\'s name.',
+                  { present: false, applied: undefined },
+                )
+              }
+              const applied = applyTestModel(sandboxes.paths(name).home, global)
+              const detail = applied.settings === 'skipped'
+                ? `"${name}" already declares provider "${global.provider}"; left untouched (its own configuration wins).`
+                : `Copied provider "${global.provider}" into "${name}" (settings: ${applied.settings}, credentials: ${applied.credentials}).`
+              return done(
+                `${detail}\nRestart that sandbox for DSH to read the new settings.`,
+                { present: true, provider: global.provider, applied },
+              )
+            }
             const paths = sandboxes.paths(name)
             const captured = captureTestModel(
               { home: paths.home, name },
