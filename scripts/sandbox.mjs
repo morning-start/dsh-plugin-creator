@@ -222,8 +222,18 @@ from the project directory, or pass --project <dir> from anywhere.`)
     case 'down': {
       const target = needName()
       sandboxes.require(target)
-      const stopped = sandboxes.stop(target, { force: options.force === true })
-      console.log(stopped.stopped ? `Stopped "${target}".` : `Nothing to stop for "${target}".`)
+      const result = sandboxes.stop(target, { force: options.force === true })
+      // `stopped` is a list of pids, not a flag; reading it as a boolean made
+      // every successful stop print "nothing to stop".
+      if (result.refused === true) {
+        console.error(`Refused to stop "${target}": something else is listening on port ${result.port} (${result.foreign.join(', ')}).`)
+        console.error(`If that is yours, re-run with --force.`)
+        process.exitCode = 1
+        return
+      }
+      console.log(result.stopped.length === 0
+        ? `Nothing to stop for "${target}" (nothing listens on port ${result.port}).`
+        : `Stopped "${target}" (pid ${result.stopped.join(', ')}).`)
       return
     }
 
@@ -231,7 +241,7 @@ from the project directory, or pass --project <dir> from anywhere.`)
       const target = needName()
       const removed = sandboxes.remove(target, { confirmed: options.yes === true })
       if (removed.confirmed !== true) {
-        console.error(`Refusing to delete "${target}" without --yes. This deletes ${removed.base ?? 'its folder'} and its model credentials.`)
+        console.error(`Refusing to delete "${target}" without --yes. This deletes ${removed.path ?? 'its folder'} and its model credentials.`)
         process.exit(1)
       }
       console.log(removed.stale === true

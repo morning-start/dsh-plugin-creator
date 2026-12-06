@@ -60,11 +60,12 @@ plugin_manager  action: install_bundle  target: <这个检出的路径>
 ## 快速开始
 
 ```powershell
-# 1. 建一个沙盒（装的是本检出，不影响桌面端）
-node scripts/sandbox.mjs create default --plugin .
-node scripts/sandbox.mjs start default     # 打印带 token 的地址
+# 1. 建沙盒并启动（装的是本检出，不影响桌面端）
+dsh-sandbox up default          # 打印 home / 工作区 / 端口 / pid
+# 也可以：node scripts/sandbox.mjs up default
 
 # 2. 在页面里：Settings → Models 加一次模型，然后新开会话选「创造模式」
+#    配好后存成全局测试模型，之后新沙盒自动带上（问 agent 或看 docs/TOOLS.md）
 # 3. 跟 agent 说要一个插件，它会先访谈你
 
 # 4. 发版前

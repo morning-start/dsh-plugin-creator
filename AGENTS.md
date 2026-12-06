@@ -51,9 +51,13 @@ $env:ELECTRON_RUN_AS_NODE = "1"
 改动用**隔离实例**验证，别用桌面端（流程见 `skills/dsh-plugin-sandbox`）：
 
 ```powershell
-$env:DSH_HOME = "<这个检出>\tmp\iso-home"   # 复用，不要每次重建
-dsh --profile iso-creator --host 127.0.0.1 --port 3099 --no-open
+dsh-sandbox up default        # 建/复用 + 启动；数据在系统临时目录，索引在项目根
+dsh-sandbox doctor            # 索引 vs 磁盘：home 在不在、marker 归属、递归、孤儿
 ```
+
+沙盒的**数据在系统临时目录**（`<tmp>/dsh-sandboxes/<id>/`），**索引在项目根** `.dsh-sandbox.json`（git 忽略）。
+不要让 home 落进被 `link:` 的插件树——那会形成无限嵌套，路径超长后连 `Remove-Item` 都删不掉；
+`lib/path-guard.js` 在 `create` 与启动时都会拒绝这种配置。
 
 `tmp/` 已被 git 忽略，但**不要提交**。
 
@@ -90,7 +94,7 @@ dsh --profile iso-creator --host 127.0.0.1 --port 3099 --no-open
 | `lib/rule-types.js` | 规则类型清单：检查器与卡片校验共用 | 源 |
 | `lib/errors-card.js` | `errors/` 卡片的解析与完整性校验 | 源 |
 | `lib/repo.js` | 建仓库 / 对齐仓库：默认公开 + `dsh-plugin` topic；exec 可注入所以能测 | 源 |
-| `tools/index.js` | 工具定义与注册（7 个 `dsh_plugin_*` + `dsh_repo`） | 源 |
+| `tools/index.js` | 工具定义与注册（8 个：`dsh_plugin_*` 6 + `dsh_project_check` + `dsh_repo`） | 源 |
 | `skills/` | 4 个 skill：`dsh-plugin-new`、`dsh-plugin-sandbox`、`dsh-plugin-fix-error`、`dsh-plugin-npm` | 源 |
 | `templates/bundle/` | 生成插件包的模板 + `recipe.json` 方案 | 源 |
 | `docs/contracts/tools.json` | 工具契约的**生成物** | `scripts/gen-tools-contract.mjs` |

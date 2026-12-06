@@ -96,7 +96,7 @@ dsh_sandbox { action: 'model', clear: true }                    # 忘掉
 `@morning-start/dsh-plugin-creator` 自带的 guard 会**直接拒绝**这两种调用（`plugin_manager` 的 `install_bundle` 本地 target、
 `pwsh`/`bash`/`terminal` 里的 `dsh plugin … add link:` 或本地路径），除非：
 
-- 这个宿主**本身就是沙盒**（`DSH_HOME` 指向带 `sandbox.json` 标记的沙盒，或路径在 `tmp/sandboxes/` 下）——沙盒里随便装；
+- 这个宿主**本身就是沙盒**（`DSH_HOME` 指向带 `sandbox.json` 标记的沙盒，或路径在 `dsh-sandboxes/` 下）——沙盒里随便装；
 - 或者用户**明确要求**装进当前环境，并且自己设了 `DSH_ALLOW_LOCAL_PLUGIN_INSTALL=1`。
 
 被拒之后**不要**去找绕过办法（换工具、拆命令、改路径写法）：去问用户，或者改用沙盒。
@@ -128,19 +128,30 @@ dsh rescue --from-default-profile web    # 把玩坏的 profile 从出货模板�
 
 ### 3.0 沙盒长什么样
 
-沙盒**永远在项目自己的 `tmp/` 里**，不放到 `~/.dsh`、也不放到系统临时目录。这样它跟着项目走，
-不会被别的项目拿去用，删项目就一起没了：
+分两处，**数据在系统临时目录、索引在项目根**：
 
 ```
-<项目>/tmp/sandboxes/
-  registry.json          登记表：名字 → home / 工作区 / profile / 端口
-  default/
-    sandbox.json         标记：属于哪个项目、哪个沙盒、什么端口（可以跟着文件夹一起被拷走）
-    home/                DSH_HOME（storages、profiles、sessions、.credentials.yaml 都在这）
-    workspace/           会话真正跑的地方（工作区副本）
-    open.log             `open --run` 的输出，URL 从这里读
-  clean/  client/  …     每个沙盒一个文件夹，名字就是它的身份
+<项目>/.dsh-sandbox.json    索引：名字 → id / home / 工作区 / profile / 端口 / 描述（git 忽略）
+
+<系统临时目录>/dsh-sandboxes/
+  <id>/
+    sandbox.json            标记：属于哪个项目、哪个沙盒、什么端口（可以跟着文件夹一起被拷走）
+    home/                   DSH_HOME（storages、profiles、sessions、.credentials.yaml 都在这）
+    workspace/              会话真正跑的地方（工作区副本）
+    open.log                `start` 的输出，URL 从这里读
 ```
+
+**为什么数据不能放项目里（血的教训）。** 沙盒的 home 一旦落在被 `link:` 的插件树之内，
+宿主扫 `node_modules` 时会走进沙盒、沙盒里又是指向项目的链接、项目里又有沙盒——
+无限嵌套，路径很快超过 Windows 上限，之后 `Remove-Item`、`rmdir`、`robocopy` **全都删不掉**。
+数据挪到临时目录，链子就断了。
+
+`lib/path-guard.js` 把这条规则写成性质而不是位置：**home 与插件源目录不得互为祖先**
+（realpath 比较，junction/symlink 按真实路径算）。`create` 与 `start`/`launch` 都会校验，
+因为目录会动——昨天通过不代表今天成立。被拦下的报错会同时打印 home 和 source 两条路径。
+
+**代价**：临时目录会被系统清理。目录没了不要紧，索引还在——`up` 会**原位重建**
+（保留 id / 端口 / 描述 / 工作区，会话与事件丢失）。要长期保留就整个 `<id>` 目录拷走，改索引里的 `home`。
 
 **标记是硬约束，不是注释。** `sandbox.json` 里的 `project` 必须等于当前项目根目录：
 
@@ -165,6 +176,12 @@ dsh rescue --from-default-profile web    # 把玩坏的 profile 从出货模板�
 | `dsh_sandbox { action: 'start', name: 'default' }` | **起实例并返回 URL**，你可以立刻去打 HTTP 探针 |
 | `dsh_sandbox { action: 'open', name: 'default' }` | 只打印命令，给用户自己开（他要加模型时用这个） |
 | `dsh_sandbox { action: 'status' / 'stop' / 'remove' }` | 探活 / 停 / 删（`remove` 要 `confirm: true`） |
+| `dsh_sandbox { action: 'update' / 'rename' }` | 改端口 / 描述 / 工作区 / 插件；改名（数据目录用 id，不搬家） |
+| `dsh_sandbox { action: 'doctor' }` | 索引 vs 磁盘：home 在不在、marker 归属、递归、孤儿目录 |
+
+同样的操作在终端里是 `dsh-sandbox <command>`（`list` / `up` / `create` / `update` / `rename` / `open` / `down` / `rm` / `doctor`），
+共用同一份实现。**没有对话可调工具时用它**，不要退回到手敲 `DSH_HOME` + `dsh` 两行——
+那样 home 与工作区很容易对不上，面板会显示成另一个项目。
 
 `start` 与 `open` 的区别就是「谁按下去」：**`start` 你起、你探、然后把 URL 交给用户去加模型**；
 `open` 是把命令交给用户，他自己在终端起。加模型这一步两种方式都一样要用户做，做一次就记住。
@@ -197,7 +214,7 @@ const wsJsonPath = join(SB, 'storages', 'workspace.json')
 if (existsSync(wsJsonPath)) {
   const parsed = JSON.parse(readFileSync(wsJsonPath, 'utf8'))
   for (const entry of Object.values(parsed.tables?.workspaces ?? {})) {
-    entry.path = WS                    // <repo>/tmp/sandboxes/<名字>/workspace
+    entry.path = WS                    // <系统临时目录>/dsh-sandboxes/<id>/workspace
     entry.title = 'sandbox-workspace'
   }
   writeFileSync(wsJsonPath, JSON.stringify(parsed, null, 2) + '\n')
@@ -356,7 +373,7 @@ Get-NetTCPConnection -LocalPort $port -State Listen | ForEach-Object {
 - **不要按进程名批量杀**（`Get-Process node | Stop-Process` 会把桌面端一起带走）；
 - 端口上坐的不是你起的那个进程 → **别杀**，先查清楚。桌面端占的是它自己的端口（`3081`、`52332`），
   沙盒只在 `3100-3199` 里；
-- 交付/收尾时才删沙盒（`remove … --yes`，或手工删 `tmp/sandboxes/<名字>`）；日常迭代**留着**；
+- 交付/收尾时才删沙盒（`remove … --yes`，或 `dsh-sandbox rm <名字> --yes`）；日常迭代**留着**；
 - 删之前对照一次用户 `~/.dsh` 没有被改动；临时改过的用户状态要还原；
 - `tmp/` 是产物目录，别提交。
 
