@@ -3,16 +3,18 @@
  * Start a sandbox from the project's own index — no environment variables typed
  * by hand.
  *
- *   node scripts/sandbox.mjs list                    read .dsh-sandbox.json
- *   node scripts/sandbox.mjs up   <name> [options]   reuse (or create) and launch
- *   node scripts/sandbox.mjs open <name>             print the commands, start nothing
- *   node scripts/sandbox.mjs down <name>             stop the process by port
- *   node scripts/sandbox.mjs rm   <name>             delete the data and the row
+ *   dsh-sandbox list                     read .dsh-sandbox.json
+ *   dsh-sandbox up   <name> [options]    reuse (or create) and launch
+ *   dsh-sandbox create <name> [options]  create or rebuild; do not launch
+ *   dsh-sandbox update <name> [options]  change port / description / workspace / plugin
+ *   dsh-sandbox rename <old> <new>
+ *   dsh-sandbox open <name>              print the commands, start nothing
+ *   dsh-sandbox down <name>              stop the process by port
+ *   dsh-sandbox rm   <name>              delete the data and the row
+ *   dsh-sandbox doctor                   check the index against the disk and the plugin
  *
- * `up` is the point of this file: it reads the index in the current directory,
- * takes the DSH_HOME and the working directory from the same record, and launches
- * the host. The alternative — printing a snippet the user pastes — is how the
- * home and the working directory drift apart between sessions.
+ * These are the same operations the `dsh_sandbox` tool exposes — this script is
+ * for when nobody is in a chat to call it: a terminal, CI, or a fresh clone.
  */
 
 import { resolve } from 'node:path'
@@ -64,17 +66,22 @@ async function main() {
     case 'help':
     case '--help': {
       console.log(`Usage:
-  node scripts/sandbox.mjs list
-  node scripts/sandbox.mjs up   <name> [--desc "…"] [--workspace <dir>] [--port 3101] [--plugin <dir>]
-  node scripts/sandbox.mjs open <name>
-  node scripts/sandbox.mjs down <name>
-  node scripts/sandbox.mjs rm   <name> [--yes]
+  dsh-sandbox list
+  dsh-sandbox up     <name> [--desc "…"] [--workspace <dir>] [--port 3101] [--plugin <dir>]
+  dsh-sandbox create <name> [--desc "…"] [--workspace <dir>] [--port 3101] [--force]
+  dsh-sandbox update <name> [--desc "…"] [--workspace <dir>] [--port 3101] [--plugin <dir>]
+  dsh-sandbox rename <old> <new>
+  dsh-sandbox open   <name>
+  dsh-sandbox down   <name>
+  dsh-sandbox rm     <name> [--yes]
+  dsh-sandbox doctor
 
-Index:    <project>/.dsh-sandbox.json      (git-ignored; names, ports, descriptions)
+Index:    <project>/.dsh-sandbox.json       (git-ignored; names, ports, descriptions)
 Data:     <system temp>/dsh-sandboxes/<id>/ (home/ = DSH_HOME, workspace/)
 
 "up" reuses the sandbox if the index has it and its folder still exists, rebuilds
-it in place when the temp directory was cleaned, and creates it otherwise.`)
+it in place when the temp directory was cleaned, and creates it otherwise. Run it
+from the project directory, or pass --project <dir> from anywhere.`)
       return
     }
 
@@ -101,6 +108,76 @@ it in place when the temp directory was cleaned, and creates it otherwise.`)
         for (const item of state.unregistered) console.log(`  ${item.name}  owner ${item.owner ?? 'unknown'}`)
         console.log('  Remove one with: node scripts/sandbox.mjs rm <id>')
       }
+      return
+    }
+
+    case 'create': {
+      const target = needName()
+      const existing = sandboxes.read().sandboxes[target]
+      if (existing !== undefined) {
+        if (options.force !== true) {
+          console.error(`"${target}" already exists. Reuse it with "up ${target}", or pass --force to rebuild it in place.`)
+          process.exit(1)
+        }
+        const rebuilt = await sandboxes.rebuild(target, existing)
+        console.log(`Rebuilt "${target}" in place: ${rebuilt.home}`)
+        return
+      }
+      const created = await sandboxes.create(target, {
+        plugin: options.plugin,
+        workspace: options.workspace,
+        port: options.port === undefined ? undefined : Number(options.port),
+        description: options.desc,
+      })
+      console.log(`Created sandbox "${target}".`)
+      console.log(`  home      ${created.home}`)
+      console.log(`  workspace ${created.workspace}`)
+      console.log(`  profile   ${created.profile}   port ${created.port}`)
+      console.log(`Start it with: dsh-sandbox up ${target}`)
+      return
+    }
+
+    case 'update': {
+      const target = needName()
+      const changed = sandboxes.update(target, {
+        port: options.port === undefined ? undefined : Number(options.port),
+        description: options.desc,
+        workspace: options.workspace,
+        plugin: options.plugin,
+      })
+      if (changed.changed.length === 0) {
+        console.log(`Nothing to change on "${target}".`)
+        return
+      }
+      console.log(`Updated "${target}": ${changed.changed.join(', ')}`)
+      if (changed.changed.includes('plugin') || changed.changed.includes('workspace')) {
+        console.log('Reinstall with "create --force" if the plugin tree moved; the launch command picks up the rest.')
+      }
+      return
+    }
+
+    case 'rename': {
+      const [from, to] = positional
+      if (from === undefined || to === undefined) {
+        console.error('rename needs two names: rename <old> <new>')
+        process.exit(2)
+      }
+      const renamed = sandboxes.rename(from, to)
+      console.log(`Renamed "${from}" to "${renamed.name}" (data folder and index row are the same).`)
+      return
+    }
+
+    case 'doctor': {
+      const report = sandboxes.doctor()
+      console.log(`index: ${report.index}`)
+      console.log(`data:  ${report.directory}`)
+      for (const item of report.sandboxes) {
+        console.log(`  ${item.name.padEnd(14)} ${item.status}`)
+        for (const problem of item.problems) console.log(`    ${problem}`)
+      }
+      if (report.sandboxes.length === 0) console.log('  (no sandboxes recorded)')
+      if (report.unregistered.length > 0) console.log(`unregistered data: ${report.unregistered.join(', ')}`)
+      process.exitCode = report.ok ? 0 : 1
       return
     }
 

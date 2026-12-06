@@ -735,14 +735,33 @@
               "http",
               "seed",
               "model",
+              "update",
+              "rename",
+              "doctor",
               "stop",
               "remove"
             ],
-            "description": "list the sandboxes; create a new one; start it and wait for the URL; launch it detached with no wait; print the command for the user; probe it; point its workspace at the sandbox copy; request a path from it; copy data into it; save or show the global test model; stop it; remove it."
+            "description": "list the sandboxes; create a new one; start it and wait for the URL; launch it detached with no wait; print the command for the user; probe it; point its workspace at the sandbox copy; request a path from it; copy data into it; save or show the global test model; change port/description/workspace; rename; check the index against the disk; stop it; remove it."
           },
           "name": {
             "type": "string",
-            "description": "Sandbox name, lowercase letters, digits, and hyphens. Required for every action except list."
+            "description": "Sandbox name, lowercase letters, digits, and hyphens. Required for every action except list and doctor."
+          },
+          "to": {
+            "type": "string",
+            "description": "For rename: the new name."
+          },
+          "description": {
+            "type": "string",
+            "description": "For update: a human description of this sandbox, to tell several apart."
+          },
+          "workspace": {
+            "type": "string",
+            "description": "For create/update: the working directory sessions run in. Defaults to the sandbox copy."
+          },
+          "port": {
+            "type": "integer",
+            "description": "For create/update: the port to prefer. Defaults to the next free one in the range."
           },
           "project": {
             "type": "string",

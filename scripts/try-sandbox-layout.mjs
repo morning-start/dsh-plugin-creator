@@ -84,6 +84,48 @@ try {
   check('the launcher ran in the sandbox workspace', launch?.cwd === rebuilt.workspace, `${launch?.cwd} vs ${rebuilt.workspace}`)
   check('the launcher got the sandbox home', launch?.home === rebuilt.home, launch?.home)
 
+  console.log('\nchanging a sandbox without touching its data')
+  const updated = sandboxes.update('dev', { description: 'primary', port: 3123 })
+  check('update reports what changed', updated.changed.join(',') === 'port,description', updated.changed.join(','))
+  check('the index carries the new port', sandboxes.read().sandboxes.dev.port === 3123)
+  check('data was not moved', existsSync(sandboxes.paths('dev').home))
+  const noop = sandboxes.update('dev', { description: 'primary' })
+  check('a repeated update is a no-op', noop.changed.length === 0, noop.changed.join(','))
+
+  // The home lives under dataRoot, so only a plugin tree that *contains* dataRoot
+  // is a risk — that is the shape the accident had.
+  let refusedPlugin = ''
+  try {
+    sandboxes.update('dev', { plugin: work })
+  } catch (error) {
+    refusedPlugin = error.message
+  }
+  check('update refuses a plugin tree that would contain the home', /Refusing/.test(refusedPlugin), refusedPlugin)
+
+  console.log('\nrenaming keeps the data')
+  const homeBefore = sandboxes.paths('dev').base
+  const renamed = sandboxes.rename('dev', 'primary')
+  check('the new name is in the index', sandboxes.read().sandboxes.primary !== undefined)
+  check('the old name is gone', sandboxes.read().sandboxes.dev === undefined)
+  check('the data folder did not move', sandboxes.paths('primary').base === homeBefore, sandboxes.paths('primary').base)
+  let renameClash = ''
+  try {
+    sandboxes.rename('primary', 'primary')
+  } catch (error) {
+    renameClash = error.message
+  }
+  check('renaming onto an existing name is refused', /already exists/.test(renameClash), renameClash)
+
+  console.log('\ndoctor compares the index with the disk')
+  const healthy = sandboxes.doctor()
+  check('a consistent store reports ok', healthy.ok === true, JSON.stringify(healthy.sandboxes))
+  mkdirSync(join(dataRoot, 'orphan-id'), { recursive: true })
+  writeFileSync(join(dataRoot, 'orphan-id', 'keep.txt'), 'x')
+  const withOrphan = sandboxes.doctor()
+  check('data without an index row is reported', withOrphan.unregistered.includes('orphan-id'), JSON.stringify(withOrphan.unregistered))
+  check('and that makes the store not ok', withOrphan.ok === false)
+  rmSync(join(dataRoot, 'orphan-id'), { recursive: true, force: true })
+
   console.log('\nthe start block names the caller\'s shell')
   const entryForPrint = { home: 'C:\\t\\h', workspace: 'C:\\w', profile: 'sb-dev', port: 3101 }
   const powershell = startCommands(entryForPrint, 'powershell')

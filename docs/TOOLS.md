@@ -119,10 +119,33 @@ README 讲能力，这个文件讲**具体是哪个工具、什么参数、边�
 | `http` | `name`、`path`、`method?`、`body?` | 带会话 token 请求路径；返回状态码 / content-type / 正文前 4000 字符，**正文里的 token 替换成 `{{token}}`** |
 | `seed` | `name`、`entries[]`、`from?`、`force?` | 从真实 `DSH_HOME`（默认 `~/.dsh`）只读复制指定条目进来；源不动 |
 | `model` | `name?`、`provider?`、`apply?`、`clear?` | 全局测试模型：带 `name` 时把那个沙盒里配好的模型存成全局源（`provider?` 指定用哪个）；`apply: true` 反过来，把全局源推进这个已存在的沙盒；不带参数时报告当前全局源；`clear: true` 忘掉它 |
+| `update` | `name`、`port?`、`description?`、`workspace?`、`plugin?` | 改索引里的字段，**不动数据**；只报真正变了的项，重复调用是 no-op |
+| `rename` | `name`、`to` | 改名；数据目录用 id，所以不搬家、不影响正在跑的进程 |
+| `doctor` | `project?` | 索引 vs 磁盘：home 在不在、marker 归属对不对、有没有递归、孤儿目录；有问题 exit 非 0 |
 | `stop` | `name`、`force?` | 只杀 `start` 记录的那个 pid；pid 对不上**拒绝**并报出占用者 |
 | `remove` | `name`、`confirm: true` | 删沙盒目录（含模型凭据与已装版本），先停实例 |
 
 `project` 默认取会话工作目录。`start` 与 `open` 的区别只是「谁按下去」；模型由用户自己加一次。
+
+## 命令行：同样的操作，不经过对话
+
+这些操作本来就是确定性的，所以它们同时是一个 **CLI**——终端、CI、新克隆的仓库里没有人在对话中调工具时用它：
+
+```powershell
+dsh-sandbox list                      # 读 .dsh-sandbox.json，标 missing / 孤儿
+dsh-sandbox up     dev                # 复用（或原位重建、或新建）并启动
+dsh-sandbox create dev --desc "主验证" --port 3101
+dsh-sandbox update dev --port 3102 --desc "换了端口"
+dsh-sandbox rename dev primary
+dsh-sandbox open   dev                # 只打印命令，按你的 shell 生成
+dsh-sandbox down   dev
+dsh-sandbox rm     dev --yes
+dsh-sandbox doctor                    # 索引 vs 磁盘，有问题退出码非 0
+```
+
+来源是 `scripts/sandbox.mjs`（`package.json` 里注册为 bin `dsh-sandbox`），和 `dsh_sandbox` 用的是同一份 `lib/sandbox.js`——**不存在两套逻辑**，只是入口不同：人在对话里用工具，人在终端里用命令。
+
+`create` 遇到已存在的名字会拒绝（要原位重建加 `--force`）；`update` 只报真正变了的字段，重复调用是 no-op；`rename` 不搬数据目录（目录用 id）。
 
 ## 全局测试模型
 
@@ -238,6 +261,7 @@ README 讲能力，这个文件讲**具体是哪个工具、什么参数、边�
 | `scripts/try-sandbox.mjs` | 沙盒引擎（45 项，假启动器，不开真宿主） |
 | `scripts/try-release.mjs` | 发版检查（30 项：semver 子集、就绪检查、真实包面） |
 | `scripts/try-test-model.mjs` | 全局测试模型（24 项：两种凭据形态、provider 歧义拒绝、空 home 建文件、已存在跳过、合并到已有 settings 不丢键） |
+| `scripts/try-sandbox-layout.mjs` | 沙盒布局（索引在项目、数据在临时目录、递归拒绝、原位重建、启动参数、三种 shell、update/rename/doctor） |
 | `scripts/try-ui.mjs` | 真浏览器：断言、真实点击/输入、截图 PNG、console error 捕获 |
 | `scripts/try-checks.mjs` | 项目规则引擎（37 项：断链、locale 对齐、分层越界、console、契约漂移、checks 文件） |
 | `scripts/try-audit.mjs` | 隐私与安全两组（29 项：账号路径、凭据、邮箱、机器路径、安装钩子、动态代码、能力清单） |

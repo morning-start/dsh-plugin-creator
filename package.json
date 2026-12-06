@@ -39,6 +39,9 @@
     "check:adopt": "node scripts/try-adopt.mjs",
     "adopt": "node scripts/adopt.mjs"
   },
+  "bin": {
+    "dsh-sandbox": "scripts/sandbox.mjs"
+  },
   "files": [
     "index.js",
     "lib",
@@ -47,6 +50,7 @@
     "skills",
     "scripts/list-errors.mjs",
     "scripts/check-project.mjs",
+    "scripts/sandbox.mjs",
     "cordis.patch.yml",
     "locale/*.json",
     "docs",

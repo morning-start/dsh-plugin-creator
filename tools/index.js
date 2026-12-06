@@ -906,10 +906,14 @@ function sandboxTool(defaultDirectory) {
       properties: {
         action: {
           type: 'string',
-          enum: ['list', 'create', 'start', 'launch', 'open', 'status', 'fix-workspace', 'http', 'seed', 'model', 'stop', 'remove'],
-          description: 'list the sandboxes; create a new one; start it and wait for the URL; launch it detached with no wait; print the command for the user; probe it; point its workspace at the sandbox copy; request a path from it; copy data into it; save or show the global test model; stop it; remove it.',
+          enum: ['list', 'create', 'start', 'launch', 'open', 'status', 'fix-workspace', 'http', 'seed', 'model', 'update', 'rename', 'doctor', 'stop', 'remove'],
+          description: 'list the sandboxes; create a new one; start it and wait for the URL; launch it detached with no wait; print the command for the user; probe it; point its workspace at the sandbox copy; request a path from it; copy data into it; save or show the global test model; change port/description/workspace; rename; check the index against the disk; stop it; remove it.',
         },
-        name: { type: 'string', description: 'Sandbox name, lowercase letters, digits, and hyphens. Required for every action except list.' },
+        name: { type: 'string', description: 'Sandbox name, lowercase letters, digits, and hyphens. Required for every action except list and doctor.' },
+        to: { type: 'string', description: 'For rename: the new name.' },
+        description: { type: 'string', description: 'For update: a human description of this sandbox, to tell several apart.' },
+        workspace: { type: 'string', description: 'For create/update: the working directory sessions run in. Defaults to the sandbox copy.' },
+        port: { type: 'integer', description: 'For create/update: the port to prefer. Defaults to the next free one in the range.' },
         project: { type: 'string', description: 'Project root whose .dsh-sandbox.json indexes the sandboxes. Defaults to the session working directory.' },
         dataRoot: { type: 'string', description: 'Where sandbox data lives. Defaults to <system temp>/dsh-sandboxes; override only for tests or to relocate the store.' },
         plugin: { type: 'string', description: 'For create: the plugin directory to install (link:). Defaults to the project root.' },
@@ -953,7 +957,7 @@ function sandboxTool(defaultDirectory) {
     async execute(args, exec) {
       const action = String(args.action)
       const name = args.name === undefined ? undefined : String(args.name)
-      if (action !== 'list' && action !== 'model' && name === undefined) throw new Error(`${action} needs a name`)
+      if (action !== 'list' && action !== 'model' && action !== 'doctor' && name === undefined) throw new Error(`${action} needs a name`)
 
       const project = args.project === undefined ? defaultDirectory(exec) : resolve(String(args.project))
       if (project === undefined) {
@@ -1074,6 +1078,39 @@ function sandboxTool(defaultDirectory) {
             lines.push(`This sandbox has a model. Save it as the global test model (action "model", name "${name}") so the next sandbox copies it instead of asking the user to configure one again.`)
           }
           return done(lines.join('\n'), started)
+        }
+
+        case 'update': {
+          const result = sandboxes.update(name, {
+            port: args.port === undefined ? undefined : Number(args.port),
+            description: args.description,
+            workspace: args.workspace,
+            plugin: args.plugin,
+          })
+          return done(
+            result.changed.length === 0
+              ? `Nothing to change on "${name}".`
+              : `Updated "${name}": ${result.changed.join(', ')}.`,
+            result,
+          )
+        }
+
+        case 'rename': {
+          if (args.to === undefined) throw new Error('rename needs "to": the new sandbox name')
+          const result = sandboxes.rename(name, String(args.to))
+          return done(`Renamed "${name}" to "${result.name}" (the data folder keeps its id).`, result)
+        }
+
+        case 'doctor': {
+          const report = sandboxes.doctor()
+          const lines = [`index: ${report.index}`, `data:  ${report.directory}`]
+          for (const item of report.sandboxes) {
+            lines.push(`  ${item.name}  ${item.status}`)
+            for (const problem of item.problems) lines.push(`    ${problem}`)
+          }
+          if (report.sandboxes.length === 0) lines.push('  (no sandboxes recorded)')
+          if (report.unregistered.length > 0) lines.push(`unregistered data: ${report.unregistered.join(', ')}`)
+          return { action, ok: report.ok, summary: lines.join('\n'), data: report }
         }
 
         case 'launch': {
