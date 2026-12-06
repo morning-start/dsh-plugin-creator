@@ -263,9 +263,10 @@ dsh-sandbox list --json               # 同理
 | `scripts/try-tool.mjs` | 八个工具挂载 + 生成一个包并自检 + 守卫用例 11 条 + 沙盒宿主 2 条 |
 | `scripts/try-generate.mjs` | 通用引擎与规则引擎（40 项）+ 两种 bundle 变体 |
 | `scripts/try-sandbox.mjs` | 沙盒引擎（45 项，假启动器，不开真宿主） |
-| `scripts/try-release.mjs` | 发版检查（30 项：semver 子集、就绪检查、真实包面） |
-| `scripts/try-test-model.mjs` | 全局测试模型（24 项：两种凭据形态、provider 歧义拒绝、空 home 建文件、已存在跳过、合并到已有 settings 不丢键） |
 | `scripts/try-sandbox-layout.mjs` | 沙盒布局（索引在项目、数据在临时目录、递归拒绝、原位重建、启动参数、三种 shell、update/rename/doctor） |
+| `scripts/try-release.mjs` | 发版检查（30 项：semver 子集、就绪检查、真实包面） |
+| `scripts/try-path-guard.mjs` | 递归防护（21 项：互为祖先的四种关系、junction 穿越、大小写、未创建路径） |
+| `scripts/try-test-model.mjs` | 全局测试模型（24 项：两种凭据形态、provider 歧义拒绝、空 home 建文件、已存在跳过、合并到已有 settings 不丢键） |
 | `scripts/try-ui.mjs` | 真浏览器：断言、真实点击/输入、截图 PNG、console error 捕获 |
 | `scripts/try-checks.mjs` | 项目规则引擎（37 项：断链、locale 对齐、分层越界、console、契约漂移、checks 文件） |
 | `scripts/try-audit.mjs` | 隐私与安全两组（29 项：账号路径、凭据、邮箱、机器路径、安装钩子、动态代码、能力清单） |
