@@ -204,6 +204,20 @@ markdown 里的**相对链接**必须解析得到。跳过 `http(s)://`、`mailt
 
 流程本身与补救办法见 [`docs/RELEASE.md`](RELEASE.md)；这条规则不是「错误归档」，它是**流程的守门人**。
 
+### `suite-registered`
+
+```jsonc
+{ "id": "scripts:suites-registered", "type": "suite-registered",
+  "directory": "scripts", "pattern": "^try-.*\\.mjs$", "document": "AGENTS.md" }
+```
+
+**没人知道存在的回归套件，等于没人跑。** 这条规则查两个方向：
+
+- `scripts/` 下有 `try-*.mjs` 却没出现在 `AGENTS.md` 的回归清单里 → 红，报出文件名；
+- `AGENTS.md` 里列了某个 `try-*.mjs`，但文件不存在 → 红（重命名或删除后忘了改文档）。
+
+加这条规则的当天它就抓到了 3 个本轮新增却没登记的套件——这正是它存在的理由：新增套件时最容易漏的就是「登记」这一步，而漏了不会有人发现，直到有人以为它跑过了。
+
 ### 通用规则（与方案引擎共用）
 
 `file-exists`、`file-absent`、`files-listed`、`placeholder-free`、`json-field`、`frontmatter-name`——语义见 [`SCHEMES.md`](SCHEMES.md)，同一套实现、同一套 pass/warn/fail。

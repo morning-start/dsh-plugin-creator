@@ -74,19 +74,28 @@ async function main() {
   dsh-sandbox open   <name>
   dsh-sandbox down   <name>
   dsh-sandbox rm     <name> [--yes]
-  dsh-sandbox doctor
+  dsh-sandbox doctor [--json] [--no-port]
 
 Index:    <project>/.dsh-sandbox.json       (git-ignored; names, ports, descriptions)
 Data:     <system temp>/dsh-sandboxes/<id>/ (home/ = DSH_HOME, workspace/)
 
 "up" reuses the sandbox if the index has it and its folder still exists, rebuilds
 it in place when the temp directory was cleaned, and creates it otherwise. Run it
-from the project directory, or pass --project <dir> from anywhere.`)
+from the project directory, or pass --project <dir> from anywhere.
+
+"--json" on list/doctor prints the same facts machine-readably; doctor exits
+non-zero when anything needs attention, so it can gate CI.`)
       return
     }
 
     case 'list': {
       const state = sandboxes.list()
+      if (options.json === true) {
+        // Machine-readable path: CI and other tools read this instead of
+        // parsing the padded columns above.
+        console.log(JSON.stringify(state, null, 2))
+        return
+      }
       if (state.sandboxes.length === 0) {
         console.log(`No sandboxes recorded in ${state.index}\nCreate one with: node scripts/sandbox.mjs up <name>`)
       } else {
@@ -168,7 +177,12 @@ from the project directory, or pass --project <dir> from anywhere.`)
     }
 
     case 'doctor': {
-      const report = sandboxes.doctor()
+      const report = sandboxes.doctor({ port: options['no-port'] === true })
+      if (options.json === true) {
+        console.log(JSON.stringify(report, null, 2))
+        process.exitCode = report.ok ? 0 : 1
+        return
+      }
       console.log(`index: ${report.index}`)
       console.log(`data:  ${report.directory}`)
       for (const item of report.sandboxes) {

@@ -11,6 +11,13 @@
       ]
     },
     {
+      "id": "scripts:suites-registered",
+      "type": "suite-registered",
+      "directory": "scripts",
+      "pattern": "^try-.*\\.mjs$",
+      "document": "AGENTS.md"
+    },
+    {
       "id": "locale:parity",
       "type": "locale-parity",
       "files": [

@@ -140,8 +140,12 @@ dsh-sandbox rename dev primary
 dsh-sandbox open   dev                # 只打印命令，按你的 shell 生成
 dsh-sandbox down   dev
 dsh-sandbox rm     dev --yes
-dsh-sandbox doctor                    # 索引 vs 磁盘，有问题退出码非 0
+dsh-sandbox doctor                    # 索引 vs 磁盘 + 端口占用，有问题退出码非 0
+dsh-sandbox doctor --json             # 同样的结果，机器可读（可进 CI）
+dsh-sandbox list --json               # 同理
 ```
+
+`doctor` 默认会探端口：端口上坐着**它没记录过的 pid** 时报出来——按端口误杀桌面端是真实发生过的事故，探测只是把这件事提前暴露。
 
 来源是 `scripts/sandbox.mjs`（`package.json` 里注册为 bin `dsh-sandbox`），和 `dsh_sandbox` 用的是同一份 `lib/sandbox.js`——**不存在两套逻辑**，只是入口不同：人在对话里用工具，人在终端里用命令。
 

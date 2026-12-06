@@ -32,7 +32,12 @@ node scripts/try-ui.mjs          # CDP 客户端与无头浏览器
 node scripts/try-market.mjs      # 市场条目生成与校验
 node scripts/try-release.mjs     # 就绪检查、打包、发布、演练
 node scripts/try-repo.mjs        # 建仓库 / 对齐仓库（注入假 gh，不碰 GitHub）
+node scripts/try-path-guard.mjs   # 递归防护：home 与插件源不得互为祖先
+node scripts/try-test-model.mjs   # 全局测试模型：capture / apply / 两种凭据形态
+node scripts/try-sandbox-layout.mjs # 沙盒布局：索引在项目、数据在临时目录、update/rename/doctor
 ```
+
+**新增 `try-*.mjs` 必须加到上面这张表**——`scripts:suites-registered` 会同时检查「有套件没登记」和「登记了但不存在」，漏了就红。
 
 `try-tool.mjs` 同时是模板的回归：生成的 bundle 通不过自己的结构检查它就失败——一次破坏产物的模板改动，不用安装任何东西就能抓到。
 
