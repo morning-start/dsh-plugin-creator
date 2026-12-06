@@ -20,6 +20,7 @@ import { inspectBundle } from '../lib/bundle-check.js'
 import { applyAdoption, auditProject, planAdoption } from '../lib/adopt.js'
 import { scaffold } from '../lib/scaffold.js'
 import { Sandboxes } from '../lib/sandbox.js'
+import { applyTestModel, captureTestModel, clearTestModel, readTestModel, writeTestModel } from '../lib/test-model.js'
 import { bumpVersion, inspectRelease, packRelease, rehearseRelease } from '../lib/release.js'
 import { createRepository, planRepository, updateRepository } from '../lib/repo.js'
 import { openPage, runAssertions, stopChrome } from '../lib/ui.js'
@@ -905,8 +906,8 @@ function sandboxTool(defaultDirectory) {
       properties: {
         action: {
           type: 'string',
-          enum: ['list', 'create', 'start', 'open', 'status', 'fix-workspace', 'http', 'seed', 'stop', 'remove'],
-          description: 'list the sandboxes; create a new one; start it; print the command for the user; probe it; point its workspace at the sandbox copy; request a path from it; copy data into it; stop it; remove it.',
+          enum: ['list', 'create', 'start', 'open', 'status', 'fix-workspace', 'http', 'seed', 'model', 'stop', 'remove'],
+          description: 'list the sandboxes; create a new one; start it; print the command for the user; probe it; point its workspace at the sandbox copy; request a path from it; copy data into it; save or show the global test model; stop it; remove it.',
         },
         name: { type: 'string', description: 'Sandbox name, lowercase letters, digits, and hyphens. Required for every action except list.' },
         project: { type: 'string', description: 'Project root whose tmp/sandboxes holds the sandboxes. Defaults to the session working directory.' },
@@ -921,6 +922,11 @@ function sandboxTool(defaultDirectory) {
           description: 'For seed: entry names inside the source DSH_HOME to copy in, e.g. ["myteam"] or ["skills"]. The source is only read.',
         },
         from: { type: 'string', description: 'For seed: the DSH_HOME to copy from. Defaults to ~/.dsh.' },
+        provider: {
+          type: 'string',
+          description: 'For model: which provider to keep as the global test model, when the named sandbox has more than one configured. Omit to be told the candidates.',
+        },
+        clear: { type: 'boolean', description: 'For model: forget the global test model instead of saving one.' },
         force: { type: 'boolean', description: 'For seed: overwrite existing entries. For stop: kill whatever listens on the sandbox port, including the desktop app or another instance — only after the user says so.' },
         confirm: { type: 'boolean', description: 'For remove: must be true. Removing deletes the model credentials added in that sandbox.' },
       },
@@ -942,7 +948,7 @@ function sandboxTool(defaultDirectory) {
     async execute(args, exec) {
       const action = String(args.action)
       const name = args.name === undefined ? undefined : String(args.name)
-      if (action !== 'list' && name === undefined) throw new Error(`${action} needs a name`)
+      if (action !== 'list' && action !== 'model' && name === undefined) throw new Error(`${action} needs a name`)
 
       const project = args.project === undefined ? defaultDirectory(exec) : resolve(String(args.project))
       if (project === undefined) {
@@ -970,13 +976,61 @@ function sandboxTool(defaultDirectory) {
           return done(lines.join('\n'), state)
         }
 
+        case 'model': {
+          const global = readTestModel()
+          if (args.clear === true) {
+            const removed = clearTestModel()
+            return done(
+              removed
+                ? 'The global test model was forgotten. New sandboxes will start without one again.'
+                : 'There was no global test model to forget.',
+              { present: false },
+            )
+          }
+          if (name !== undefined) {
+            const paths = sandboxes.paths(name)
+            const captured = captureTestModel(
+              { home: paths.home, name },
+              { provider: args.provider === undefined ? undefined : String(args.provider) },
+            )
+            const file = writeTestModel(captured)
+            return done(
+              `Saved provider "${captured.provider}" from sandbox "${name}" as the global test model.\n` +
+                `Every new sandbox copies it on create. Stored in ${file} — that file holds the key in plain text, like DSH's own credentials file.`,
+              { present: true, provider: captured.provider, capturedFrom: name, file },
+            )
+          }
+          if (global === undefined) {
+            return done(
+              'No global test model yet. Add a model inside a sandbox (Settings → Models), then save it with action "model" and that sandbox\'s name; new sandboxes will copy it from then on.',
+              { present: false },
+            )
+          }
+          return done(
+            `Global test model: provider "${global.provider}", captured from sandbox "${global.capturedFrom ?? 'unknown'}" at ${global.capturedAt ?? 'unknown'}. New sandboxes copy it on create.`,
+            { present: true, provider: global.provider, capturedFrom: global.capturedFrom, capturedAt: global.capturedAt },
+          )
+        }
+
         case 'create': {
           const created = await sandboxes.create(name, { plugin: args.plugin })
+          const global = readTestModel()
+          let modelLine
+          if (global === undefined) {
+            modelLine =
+              'Model: none yet. Have the user add one in Settings → Models; then save it once with action "model" and this sandbox\'s name, and every later sandbox gets it automatically.'
+          } else {
+            const applied = applyTestModel(created.home ?? sandboxes.paths(name).home, global)
+            modelLine = applied.settings === 'skipped'
+              ? `Model: the global test model (${global.provider}) was already in that home; left untouched.`
+              : `Model: copied the global test model (${global.provider}) in — there is nothing to add by hand.`
+          }
           return done(
             `Created sandbox "${created.name}" (port ${created.port}, profile ${created.profile}).\n` +
               `Plugin: ${created.installed ? `link:${created.plugin}` : `NOT installed — ${created.plugin} is not a package directory`}.\n` +
-              `Start it with action "start", then have the user add a model in Settings → Models.`,
-            created,
+              `${modelLine}\n` +
+              'Start it with action "start".',
+            { ...created, testModel: global === undefined ? 'none' : global.provider },
           )
         }
 
@@ -992,6 +1046,9 @@ function sandboxTool(defaultDirectory) {
           if (started.workspace === 'patched') lines.push('workspace.json was rewritten to the sandbox workspace; reload the page.')
           if (started.model !== 'configured') {
             lines.push('No model yet: give the user that URL and ask them to add one in Settings → Models. That is the one step they must do; it is remembered by this sandbox.')
+            lines.push(`After they add it, save it once as the global test model — action "model" with name "${name}" — and new sandboxes copy it instead of asking again.`)
+          } else if (readTestModel() === undefined) {
+            lines.push(`This sandbox has a model. Save it as the global test model (action "model", name "${name}") so the next sandbox copies it instead of asking the user to configure one again.`)
           }
           return done(lines.join('\n'), started)
         }

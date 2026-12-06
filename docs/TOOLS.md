@@ -115,10 +115,30 @@ README 讲能力，这个文件讲**具体是哪个工具、什么参数、边�
 | `fix-workspace` | `name` | 把宿主登记的默认工作区指到沙盒副本（要页面先加载过一次） |
 | `http` | `name`、`path`、`method?`、`body?` | 带会话 token 请求路径；返回状态码 / content-type / 正文前 4000 字符，**正文里的 token 替换成 `{{token}}`** |
 | `seed` | `name`、`entries[]`、`from?`、`force?` | 从真实 `DSH_HOME`（默认 `~/.dsh`）只读复制指定条目进来；源不动 |
+| `model` | `name?`、`provider?`、`clear?` | 全局测试模型：带 `name` 时把那个沙盒里配好的模型存成全局源（`provider?` 指定用哪个）；不带参数时报告当前全局源；`clear: true` 忘掉它 |
 | `stop` | `name`、`force?` | 只杀 `start` 记录的那个 pid；pid 对不上**拒绝**并报出占用者 |
 | `remove` | `name`、`confirm: true` | 删沙盒目录（含模型凭据与已装版本），先停实例 |
 
-`project` 默认取会话工作目录。`start` 与 `open` 的区别只是「谁按下去」；两种方式加模型都由用户做一次。
+`project` 默认取会话工作目录。`start` 与 `open` 的区别只是「谁按下去」；模型由用户自己加一次。
+
+## 全局测试模型
+
+新沙盒的 home 是空的，所以没有模型。加模型这件事必须用户自己做——测试真的要烧 token，烧在哪个模型上是他的决定。烦的是**每个沙盒都要做一次**，`model` 这个动作把这步变成一次：
+
+1. 用户在某个沙盒里配好模型（Settings → Models）；
+2. `dsh_sandbox { action: 'model', name: '<那个沙盒>' }` → 存成全局源；
+3. 之后 `create` 会自动把它复制进新沙盒，**不再问**。
+
+存的是**一个 provider 整块**（`settings.yaml` 里 `llm-pi-ai.providers.<id>`）加它的凭据（`refs:` 里的 `<PROVIDER>_API_KEY`，或 `records:` 里 `kind: api-key` 的那条）。整个块按缩进原样搬运，不解析 `models` 的字段——那套结构归 DSH，替它重新拼一遍只会拼出坏条目。
+
+| 边界 | 行为 |
+|---|---|
+| 沙盒里已有同名 provider | **沙盒自己的赢**，全局那份跳过，不覆盖 |
+| 有多个 provider 带凭据 | 拒绝并列出候选，要你指定 `provider`，不猜 |
+| 全局源存哪 | `~/.dsh/plugin-creator/test-model.json`，密钥明文（和 DSH 自己的凭据文件同一信任边界） |
+| **绝不做什么** | 不去复制用户桌面端的 `~/.dsh/.credentials.yaml`。全局源只能由用户显式保存产生 |
+
+状态区分来源：沙盒里 `model: configured` 只说明「有凭据」，复制来的不算「在沙盒里跑通过」。
 
 ### `dsh_project_check`
 
@@ -214,6 +234,7 @@ README 讲能力，这个文件讲**具体是哪个工具、什么参数、边�
 | `scripts/try-generate.mjs` | 通用引擎与规则引擎（40 项）+ 两种 bundle 变体 |
 | `scripts/try-sandbox.mjs` | 沙盒引擎（45 项，假启动器，不开真宿主） |
 | `scripts/try-release.mjs` | 发版检查（30 项：semver 子集、就绪检查、真实包面） |
+| `scripts/try-test-model.mjs` | 全局测试模型（24 项：两种凭据形态、provider 歧义拒绝、空 home 建文件、已存在跳过、合并到已有 settings 不丢键） |
 | `scripts/try-ui.mjs` | 真浏览器：断言、真实点击/输入、截图 PNG、console error 捕获 |
 | `scripts/try-checks.mjs` | 项目规则引擎（37 项：断链、locale 对齐、分层越界、console、契约漂移、checks 文件） |
 | `scripts/try-audit.mjs` | 隐私与安全两组（29 项：账号路径、凭据、邮箱、机器路径、安装钩子、动态代码、能力清单） |

@@ -733,10 +733,11 @@
               "fix-workspace",
               "http",
               "seed",
+              "model",
               "stop",
               "remove"
             ],
-            "description": "list the sandboxes; create a new one; start it; print the command for the user; probe it; point its workspace at the sandbox copy; request a path from it; copy data into it; stop it; remove it."
+            "description": "list the sandboxes; create a new one; start it; print the command for the user; probe it; point its workspace at the sandbox copy; request a path from it; copy data into it; save or show the global test model; stop it; remove it."
           },
           "name": {
             "type": "string",
@@ -776,6 +777,14 @@
           "from": {
             "type": "string",
             "description": "For seed: the DSH_HOME to copy from. Defaults to ~/.dsh."
+          },
+          "provider": {
+            "type": "string",
+            "description": "For model: which provider to keep as the global test model, when the named sandbox has more than one configured. Omit to be told the candidates."
+          },
+          "clear": {
+            "type": "boolean",
+            "description": "For model: forget the global test model instead of saving one."
           },
           "force": {
             "type": "boolean",
