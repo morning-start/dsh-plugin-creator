@@ -369,6 +369,35 @@ try {
   const goodImport = await runRules(depRoot, depRule)
   check('scoped, declared, and builtin imports pass', goodImport.checks[0].status === 'pass', goodImport.checks[0].message)
 
+  // A comment must not be read as code. The specifier regex bridged across
+  // newlines, so an ordinary `export function` whose body mentions the word
+  // "from" fused with a quoted string further down into a dependency nobody
+  // wrote — measured on lib/market.js itself, whose comment naming a git
+  // command was reported as importing it.
+  writeFileSync(join(depRoot, 'index.js'), [
+    'export function readRemote(directory) {',
+    '  const findings = []',
+    '  // The value comes from `git remote get-url origin`',
+    '  return findings',
+    '}',
+    '',
+  ].join('\n'))
+  const commentOnly = await runRules(depRoot, depRule)
+  check('a quoted string in a comment is not an import', commentOnly.checks[0].status === 'pass', commentOnly.checks[0].message)
+
+  // A line comment must be hidden too, and a real import on the next line must
+  // still be seen — stripping comments must not swallow code.
+  writeFileSync(join(depRoot, 'index.js'), "// see 'not/a/dependency'\nimport z from 'schemastery'\nexport const x = z\n")
+  const afterComment = await runRules(depRoot, depRule)
+  check('a bare import after a line comment is still caught', afterComment.checks[0].status === 'fail', afterComment.checks[0].message)
+  check('the finding names the real specifier', /"schemastery"/.test(afterComment.checks[0].message), afterComment.checks[0].message)
+  check('a quoted comment is not reported as an import', !/not\/a\/dependency/.test(afterComment.checks[0].message), afterComment.checks[0].message)
+
+  // A relative import written across lines is still one specifier.
+  writeFileSync(join(depRoot, 'index.js'), "import {\n  a,\n} from './local.js'\nexport const x = a\n")
+  const multilineRelative = await runRules(depRoot, depRule)
+  check('a multi-line relative import is recognised as relative', multilineRelative.checks[0].status === 'pass', multilineRelative.checks[0].message)
+
   console.log('\nmanifest shape')
   const manifestRoot = join(work, 'manifest')
   mkdirSync(manifestRoot, { recursive: true })

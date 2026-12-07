@@ -4,10 +4,10 @@
 //   node scripts/try-market.mjs
 
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, existsSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { buildEntry, CATEGORIES, entrySlug, renderEntry, validateEntry } from '../lib/market.js'
+import { buildEntry, CATEGORIES, checkRepository, entrySlug, renderEntry, validateEntry } from '../lib/market.js'
 
 const repo = fileURLToPath(new URL('..', import.meta.url))
 const work = join(repo, 'tmp', 'test-market')
@@ -149,6 +149,18 @@ try {
   check('this repository produces a valid entry', ownValidation.ok === true, JSON.stringify(ownValidation.checks.filter(item => item.status === 'fail')))
   check('the category is a published one', CATEGORIES.includes(own.entry.category))
   check('the line is one sentence ending with a period', own.entry.description.en.split(/(?<=\.)\s/).length >= 1 && /\.$/.test(own.entry.description.en))
+
+  console.log('\nrepository probe is not a shell')
+  // `owner/repo` comes from `git remote get-url origin`, so a hostile cloned
+  // repository chooses it. Splicing it into a shell command string runs whatever
+  // it contains — measured: a `; echo … > file; echo` argument created the file.
+  // The probe must hand the value over as an argument, never as command text.
+  const canary = join(work, 'injection-proof.txt')
+  if (existsSync(canary)) rmSync(canary)
+  const hostile = `owner/repo; ${process.platform === 'win32' ? 'type nul >' : 'touch'} "${canary}"; echo`
+  const hostileFindings = checkRepository(hostile)
+  check('a hostile owner/repo does not run a command', !existsSync(canary), 'the injected command executed')
+  check('the hostile value is reported, not executed', hostileFindings.length > 0 && hostileFindings[0].status === 'warn', JSON.stringify(hostileFindings))
 } finally {
   rmSync(work, { recursive: true, force: true })
 }
