@@ -38,6 +38,17 @@ try {
   check('a sibling is not inside', !isInside(plugin, outside))
   check('parent is not inside child', !isInside(plugin, project))
 
+  // `..weird` is an ordinary directory name, but `relative()` returns it as a
+  // bare entry and a naive `rel.startsWith('..')` reads it as "went upward".
+  // That turns the recursion guard off for any tree containing such a name —
+  // the one failure this file exists to prevent.
+  const dotdot = join(project, '..weird')
+  mkdirSync(dotdot, { recursive: true })
+  check('a directory whose name starts with two dots is still inside', isInside(project, dotdot))
+  check('so is something under it', isInside(project, join(dotdot, 'home')))
+  check('a sibling named ..x is not inside the other sibling', !isInside(dotdot, project))
+  check('the recursion guard still fires through such a name', recursionRisk(join(dotdot, 'home'), project)?.relation === 'home-inside-source', JSON.stringify(recursionRisk(join(dotdot, 'home'), project)))
+
   console.log('\nthe accident that started this')
   const oldHome = join(project, 'tmp', 'sandboxes', 'dev', 'home')
   const old = recursionRisk(oldHome, project)
