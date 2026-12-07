@@ -155,12 +155,14 @@ JSON 也由模板渲染，`{{name|json}}` 负责转义，于是「生成什么�
 
 ## 只在创造模式：实现与代价
 
-bundle patch（`cordis.patch.yml`）覆写出厂的 `preset-cordis` 行，并在插件列表末尾追加两行：
+patch **只**覆写出厂的 `preset-cordis` 一行，并在它的插件列表末尾追加两行：
 
 - `creator-tools` → `@morning-start/dsh-plugin-creator/tools`，在这个预设的上下文里注册工具；
 - `creator-skills` → 第二个 `@deepseek-ai/dsh-skill-filesystem` 提供者，`includeDefaultRoots: false`，`customSkillDirs` 指向本包 `skills/`。
 
-patch 还插入一行 Host 行 `creator-host`：它今天不注册任何东西，存在的意义是让这个 bundle 在 Plugin Manager 里有一个稳定的身份行。卸载会移除整个 patch 层，`preset-cordis` 回落到出厂声明，工具与 skill 一并消失。其他预设既没有被 patch，也没有被复述。
+**没有 Host 行，这是刻意的。** Host 行不分预设、每个会话都加载；而这个包没有任何东西属于那一层——工具按预设注册，skill 是按预设隔离的提供者。留一行「今天什么都不注册」的 Host 行不是免费的：它把 `index.js` 塞进每个 profile 的插件树，之后任何一次对它的改动都会悄悄作用到所有模式。装没装由 `package.json` 里的 `dsh.bundle.patch` 决定，不靠 patch 里有没有行。`scripts/check-patch.mjs` 会把任何 Host 级 `insert` 判成失败。
+
+卸载会移除整个 patch 层，`preset-cordis` 回落到出厂声明，工具与 skill 一并消失。其他预设既没有被 patch，也没有被复述。
 
 ### 这个做法的代价
 
@@ -175,8 +177,8 @@ patch 会**整体替换**一行的 `config`——补丁从不深合并，而预�
 
 ```
 package.json          bundle 清单：exports、files、dsh.bundle.patch
-cordis.patch.yml      patch 层：Host 行 + 创造模式预设覆写
-index.js              Host 半边（今天不注册东西；将来放共享服务）
+cordis.patch.yml      patch 层：创造模式预设覆写（无 Host 行）
+index.js              Host 半边：今天不被任何行挂载，不注册东西
 tools/index.js        预设作用域半边：工具与安装守卫
 lib/bundle-check.js   结构检查器（隐私与安全两组也在里面）
 lib/generate.js       通用模板引擎（recipe → 文件 → 规则）
@@ -204,7 +206,7 @@ scripts/              CLI 与回归检查（adopt.mjs 规范化已有项目）
 
 ## 验证
 
-1. `dsh --profile desktop --dump-config` 里能看到 `creator-host` 行，以及一个插件列表以 `creator-tools`、`creator-skills` 结尾的 `preset-cordis`。
+1. `dsh --profile desktop --dump-config` 里能看到一个插件列表以 `creator-tools`、`creator-skills` 结尾的 `preset-cordis`，且**没有** `creator-host` 这一行。
 2. **新开**一个创造模式会话，工具列表里有本包的工具，skill 列表里有 `dsh-plugin-new`、`dsh-plugin-sandbox`、`dsh-plugin-fix-error`、`dsh-plugin-npm`。
 3. 新开一个标准模式会话，一个都没有。
 4. 对本仓库跑 `node scripts/check-project.mjs .`，5 条规则全过。

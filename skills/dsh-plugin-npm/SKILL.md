@@ -1,6 +1,6 @@
 ---
 name: dsh-plugin-npm
-description: "把 DSH 插件发到 npm 上，以及发完之后怎么管：第一次发布怎么本地引导（scoped 包名、--access public、--provenance=false）、Trusted Publisher 怎么配/查/撤销（每包一份、2FA 只能真人过）、0.6.0 改名踩到的三处模块说明符、tag → CI → OIDC 的日常发版、`latest` 与预发布 dist-tag、发错了用 deprecate 不用 unpublish，以及 E403 / EUSAGE provenance / EOTP / 0.0.0-stage / 404 这些报错的真实含义。当你要「发版」「改名」「配 trusted publisher」「npm 上版本不对」「dist-tag 指错了」「撤销信任」「首次发布」「npm 报 403/404/需要 2FA」时用它；只改版本号、打包、沙盒演练走 `dsh_plugin_release` 工具，不需要这个技能。"
+description: "把 DSH 插件发到 npm 上，以及发完之后怎么管：第一次发布怎么本地引导（scoped 包名、--access public、--provenance=false）、Trusted Publisher 怎么配/查/撤销（每包一份、2FA 只能真人过）、0.6.0 改名踩到的模块说明符、tag → CI → OIDC 的日常发版、`latest` 与预发布 dist-tag、发错了用 deprecate 不用 unpublish，以及 E403 / EUSAGE provenance / EOTP / 0.0.0-stage / 404 这些报错的真实含义。当你要「发版」「改名」「配 trusted publisher」「npm 上版本不对」「dist-tag 指错了」「撤销信任」「首次发布」「npm 报 403/404/需要 2FA」时用它；只改版本号、打包、沙盒演练走 `dsh_plugin_release` 工具，不需要这个技能。"
 ---
 
 # DSH 插件的 npm 侧
@@ -26,18 +26,20 @@ curl -s https://registry.npmjs.org/<name>/<version> | jq '.version, ._npmUser'
 
 本机 `npm view` 走的是 `.npmrc` 里的 registry（国内常被镜像接管），**它会骗人**：包已经发了，它还显示旧版本。
 
-## 二、包名：scope 一旦加上，三处会断
+## 二、包名：scope 一旦加上，模块说明符会断
 
 本仓库 0.6.0 从 `dsh-plugin-creator` 改成 `@morning-start/dsh-plugin-creator`。改名不是改一行 `package.json`：
 
 | 位置 | 为什么必须改 |
 |---|---|
 | `package.json` 的 `name` | 发布名 |
-| `cordis.patch.yml` 的 `creator-host.name` | 宿主按这个名字解析 bundle 行 |
 | `cordis.patch.yml` 的 `creator-tools.name` | **模块说明符**，`@scope/pkg/tools` |
 | `cordis.patch.yml` 的 `createRequire(...).resolve('<pkg>/package.json')` | 同上，漏了 skill 目录就指空 |
 
-后三处是**模块说明符**，不是注释：漏一处，包装得上但工具或 skill 加载不出来。
+这两处是**模块说明符**，不是注释：漏一处，包装得上但工具或 skill 加载不出来。
+
+> 本仓库的 patch **没有 Host 行**（见 README「只在创造模式」），所以没有第三处要跟着改。
+> 如果你的包有 Host 行，它的 `name` 也是模块说明符，同样要改。
 
 还要顺手 grep 一遍你自己仓库里的**断言**：`checks.json` 里常有 `package-name` 之类的规则，文档/技能里也有写着旧包名的命令示例。改名后先跑全量检查，让它告诉你漏了哪里：
 

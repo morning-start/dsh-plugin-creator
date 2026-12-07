@@ -162,6 +162,10 @@ try {
     const result = await scaffold({ ...values, dest })
     check(`${label}: expected files present`, expected.every(file => result.files.includes(file)), JSON.stringify(result.files))
     check(`${label}: checks pass`, result.checks.ok === true, JSON.stringify(result.checks.checks.filter(item => item.status !== 'pass')))
+    // The generated patch must not mount at Host level: that loads in every
+    // session whatever its preset. A bundle's tools belong to whoever mounts it.
+    check(`${label}: the generated patch mounts at Host level (and says so)`,
+      result.checks.checks.find(item => item.id === 'patch-scope')?.status === 'warn')
     check(`${label}: no tool means no tools dir`, values.withTool === false ? !result.files.includes('tools/example.js') : true)
     check(`${label}: skill frontmatter matches`, values.withSkill === true
       ? readFileSync(join(dest, 'skills', values.packageName.split('/').pop(), 'SKILL.md'), 'utf8').includes(`name: ${values.packageName.split('/').pop()}`)

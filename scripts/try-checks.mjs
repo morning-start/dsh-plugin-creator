@@ -239,6 +239,48 @@ try {
   const bundleGood = (await inspectBundle(sessionRoot)).checks.find(item => item.id === 'session:message-identity')
   check('the bundle check passes a built message', bundleGood.status === 'pass', bundleGood.message)
 
+  console.log('\npatch mount scope')
+  const scopeRoot = join(work, 'scope')
+  mkdirSync(scopeRoot, { recursive: true })
+  writeFileSync(join(scopeRoot, 'package.json'), JSON.stringify({
+    name: '@scope/x',
+    version: '1.0.0',
+    dsh: { bundle: { patch: './cordis.patch.yml' } },
+  }))
+  writeFileSync(join(scopeRoot, 'index.js'), 'export function apply(ctx) {}\n')
+  const scopeOf = async () => (await inspectBundle(scopeRoot)).checks.find(item => item.id === 'patch-scope')
+  // 反例先红：Host 级行没有 id，它不管预设、每个会话都加载。
+  writeFileSync(join(scopeRoot, 'cordis.patch.yml'), [
+    '- insert:',
+    '    - id: x-host',
+    "      name: '@scope/x'",
+  ].join('\n'))
+  const hostLevel = await scopeOf()
+  check('a Host-level row is flagged', hostLevel.status === 'warn', hostLevel.message)
+  check('the finding names the row', /x-host/.test(hostLevel.message), hostLevel.message)
+  // 正例：工具行放进预设内部，就是预设作用域。
+  writeFileSync(join(scopeRoot, 'cordis.patch.yml'), [
+    '- id: preset-x',
+    "  name: '@deepseek-ai/dsh-agent-preset'",
+    '  config:',
+    '    plugins:',
+    '      - id: x-tools',
+    "        name: '@scope/x/tools'",
+    '      - id: plain',
+    "        name: '@scope/plain'",
+  ].join('\n'))
+  const presetScoped = await scopeOf()
+  check('rows inside a preset are not Host level', presetScoped.status === 'pass', presetScoped.message)
+  // 注释里的示例不该让人误报。
+  writeFileSync(join(scopeRoot, 'cordis.patch.yml'), [
+    '# - insert:',
+    '#     - id: example',
+    '- id: preset-x',
+    "  name: '@deepseek-ai/dsh-agent-preset'",
+  ].join('\n'))
+  const commented = await scopeOf()
+  check('a commented-out Host row is not a finding', commented.status === 'pass', commented.message)
+
   console.log('\nundeclared inject')
   const injectRoot = join(work, 'inject')
   mkdirSync(injectRoot, { recursive: true })

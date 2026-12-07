@@ -3,10 +3,13 @@
 # One inserted Host row. No agent preset is patched, so installing this bundle
 # leaves every existing preset's composition unchanged.
 #
-# To expose this plugin's tools in exactly one preset instead of everywhere,
-# override that preset's declaration in this file and append a row naming this
-# package. @morning-start/dsh-plugin-creator's cordis.patch.yml is a worked example: it
-# restates the shipped preset list and appends its own rows.
+# A Host row loads in every session, whatever its preset — including sessions
+# created before the install, which re-resolve their preset on next start. That
+# is a decision about scope, not a detail: if this plugin exists to serve one
+# preset only, override that preset instead of inserting here, and append the
+# row to its `plugins` list. @morning-start/dsh-plugin-creator's cordis.patch.yml is a worked
+# example: it restates the shipped preset list and appends its own rows inside it,
+# with no Host row at all. `dsh_plugin_check` reports a Host row as `patch-scope`.
 
 - insert:
     - id: {{rowId}}

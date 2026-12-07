@@ -22,12 +22,20 @@ const ours = YAML.parse(readFileSync(join(repo, 'cordis.patch.yml'), 'utf8'), op
 
 const shippedRow = shipped[0].insert.find((row) => row.id === 'preset-cordis')
 const oursRow = ours.find((row) => row.id === 'preset-cordis')
-const inserted = ours.find((row) => row.insert)?.insert ?? []
+const inserted = ours.flatMap((row) => (Array.isArray(row?.insert) ? row.insert : []))
 
 const problems = []
 if (shippedRow === undefined) problems.push('shipped patch has no preset-cordis row')
 if (oursRow === undefined) problems.push('our patch has no preset-cordis override')
-if (!inserted.some((row) => row.id === 'creator-host')) problems.push('no creator-host insert row')
+
+// The bundle must mount only inside a preset. A Host-level insert row loads in
+// every session whatever its preset, so it is a scope leak even when the row
+// registers nothing today — `index.js` is then loaded everywhere and any later
+// change to it silently reaches every mode. Identity does not need a Host row:
+// the host recognises an installed bundle by `dsh.bundle.patch` in package.json.
+if (inserted.length > 0) {
+  problems.push(`Host-level insert rows mount in every preset: ${inserted.map((row) => row.id ?? '(no id)').join(', ')}`)
+}
 
 if (shippedRow && oursRow) {
   if (oursRow.config.id !== shippedRow.config.id) problems.push('preset id differs')
@@ -46,6 +54,7 @@ if (shippedRow && oursRow) {
   console.log(`shipped plugins: ${shippedIds.length}`)
   console.log(`our plugins:     ${ourIds.length}`)
   console.log(`added:           ${added.join(', ')}`)
+  console.log(`host rows:       ${inserted.length === 0 ? 'none' : inserted.map((row) => row.id ?? '(no id)').join(', ')}`)
 
   // The deep plan-mode section must survive byte-for-byte.
   const shippedSection = shippedRow.config.plugins.find((row) => row.id === 'planning')

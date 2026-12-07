@@ -45,6 +45,8 @@
 | 技能 | `skill-filesystem` `tool-skill` | 判断类知识写成技能，不写进工具描述 |
 | 本包 | `creator-tools` `creator-skills` | 只放前九组没有的东西 |
 
+本包在 Host 层**一行都不插**：上面 32 个之外的两行全在 `preset-cordis` 之内。宿主层每个会话都加载，而这个包没有属于那一层的东西——工具按预设注册，skill 是按预设隔离的提供者。装没装由 `package.json` 的 `dsh.bundle.patch` 决定，不靠 patch 里有一行。
+
 由此得到四条硬约束：
 
 1. **不重造 `plugin_manager`**：我们只做它不做的事——检查一个包结构对不对、拦住不该装的安装。

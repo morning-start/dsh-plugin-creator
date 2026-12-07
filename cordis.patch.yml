@@ -1,10 +1,15 @@
 # dsh-plugin-creator — bundle patch layer.
 #
-# This layer does exactly two things:
+# This layer does exactly one thing: it overrides the shipped Creator-mode preset
+# (`preset-cordis`) so Creator mode gains this bundle's tools and skills.
 #
-#   1. inserts one Host row for the bundle itself (registers nothing today), and
-#   2. overrides the shipped Creator-mode preset (`preset-cordis`) so Creator mode
-#      gains this bundle's tools and skills.
+# There is deliberately NO Host row. A Host row loads in every session,
+# whatever its preset, and this bundle has nothing that belongs there: the tools
+# register per-preset and the skills are a per-preset provider. A "registers
+# nothing today" Host row is not free — it puts the package's `index.js` into
+# every profile's plugin tree, so a later change to that file would silently
+# reach every mode. The bundle is still recognised as installed without any row:
+# identity comes from `dsh.bundle.patch` in `package.json`, not from the patch.
 #
 # Every other preset is untouched: the standard, ptc, minimal, and data-analysis
 # declarations are neither patched nor restated, so this bundle cannot change what
@@ -19,10 +24,6 @@
 # only the indentation shifted (the row is an override, not an insert).
 # Re-copy that block after upgrading DSH, or Creator mode silently loses the
 # shipped rows that the new version added.
-
-- insert:
-    - id: creator-host
-      name: '@morning-start/dsh-plugin-creator'
 
 # --- shipped preset-cordis (verbatim, re-indented) ---
 - id: preset-cordis
