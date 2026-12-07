@@ -677,6 +677,18 @@ try {
   writeFileSync(join(work, 'checks.json'), JSON.stringify({ version: 1, rules: [{ id: 'x' }] }))
   await expectError('a rule without a type is an error', () => loadChecks(work), /needs a "type"/)
 
+  // A hand-written checks.json is where a stray comma or a half-deleted block
+  // lands. Every one of these must name the rule and the file, not surface a
+  // raw "Cannot read properties of null" that tells the reader nothing.
+  writeFileSync(join(work, 'checks.json'), JSON.stringify({ version: 1, rules: [null] }))
+  await expectError('a null rule is reported, not a TypeError', () => loadChecks(work), /rule 1 is not an object/)
+  writeFileSync(join(work, 'checks.json'), JSON.stringify({ version: 1, rules: ['doc-links'] }))
+  await expectError('a rule written as a bare string is reported', () => loadChecks(work), /not an object|needs a "type"/)
+  // A misspelled type is a config mistake: say which type is unknown and list the
+  // known ones, instead of failing later with a message the reader cannot act on.
+  writeFileSync(join(work, 'checks.json'), JSON.stringify({ version: 1, rules: [{ id: 'x', type: 'doc-link' }] }))
+  await expectError('an unknown rule type is refused when the file loads', () => loadChecks(work), /unknown rule type .*doc-link/)
+
   console.log('\nthis repository')
   const own = await runProjectChecks(repo)
   check('this repository passes its own checks', own.ok === true, JSON.stringify(own.checks.filter(item => item.status !== 'pass')))
