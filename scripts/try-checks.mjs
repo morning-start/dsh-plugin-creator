@@ -3,12 +3,12 @@
 //
 //   node scripts/try-checks.mjs
 
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadChecks, runProjectChecks } from '../lib/checks.js'
 import { inspectBundle } from '../lib/bundle-check.js'
-import { runRules } from '../lib/rules.js'
+import { runRules, walk } from '../lib/rules.js'
 
 const repo = fileURLToPath(new URL('..', import.meta.url))
 const work = join(repo, 'tmp', 'test-checks')
@@ -448,6 +448,35 @@ try {
 
   writeFileSync(join(cardRoot, 'errors', 'README.md'), '# 目录说明\n')
   writeFileSync(join(cardRoot, 'errors', 'demo-error.md'), fullCard())
+
+  // `errors/` is a directory people organise. A subdirectory whose name happens
+  // to end in .md is not a card, and must not take the whole check down with
+  // EISDIR — one stray folder would hide every real card behind a raw fs error.
+  mkdirSync(join(cardRoot, 'errors', 'archive.md'), { recursive: true })
+  const withDir = await runRules(cardRoot, cardRule)
+  check('a directory named *.md is not read as a card', withDir.checks[0].status === 'pass', withDir.checks[0].message)
+  rmSync(join(cardRoot, 'errors', 'archive.md'), { recursive: true, force: true })
+
+  console.log('\nwalk')
+  // A symlinked directory reports neither isFile() nor isDirectory(), so a walk
+  // that only asks "is it a directory?" hands back the link itself as if it were
+  // a file. Every rule that walks the tree then reads or regexes a path that is
+  // not a file.
+  const walkRoot = join(work, 'walk')
+  mkdirSync(join(walkRoot, 'src'), { recursive: true })
+  writeFileSync(join(walkRoot, 'src', 'real.js'), 'export const a = 1\n')
+  const outside = join(work, 'outside-walk-target')
+  mkdirSync(outside, { recursive: true })
+  try {
+    symlinkSync(outside, join(walkRoot, 'linked'), 'junction')
+    const walked = await walk(walkRoot)
+    check('a symlinked directory is not reported as a file', !walked.includes('linked'), JSON.stringify(walked))
+    check('real files are still listed', walked.includes('src/real.js'), JSON.stringify(walked))
+  } catch (error) {
+    // Symlink creation needs a privilege the environment may not grant; the
+    // assertion cannot run, and saying so beats a silent skip.
+    console.log(`  skip symlink walk case: ${error.code ?? error.message}`)
+  }
   const withReadme = await runRules(cardRoot, cardRule)
   check('README.md is documentation, not a card', withReadme.checks[0].status === 'pass', withReadme.checks[0].message)
 
