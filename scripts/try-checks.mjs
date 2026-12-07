@@ -615,6 +615,41 @@ try {
   check('the finding names the restart requirement', /restart/i.test(barrel.checks[0].message), barrel.checks[0].message)
   check('the finding explains why the running host cannot follow', /node_modules|already running|HMR/i.test(barrel.checks[0].message), barrel.checks[0].message)
 
+  // 反例的另一半：一个「自己声明了绑定、只是用 export { } 导出」的模块不是桶。
+  // 判定如果只认 `export const/function/class` 这种写法，就会把先声明后导出的
+  // 普通模块全判成桶——而它照样会在原地注册，重启与否都不影响。
+  for (const [label, source] of Object.entries({
+    'a local const exported through braces': ["import { a } from './a.js'", 'const tools = [a]', 'export { tools }'],
+    'a non-exported declaration exported through braces': ["import { a } from './a.js'", 'function helper() { return a }', 'export { helper }'],
+    'a class exported through braces': ["import { a } from './a.js'", 'class Registry { }', 'export { Registry }'],
+  })) {
+    writeFileSync(join(shapeRoot, 'tools', 'index.js'), source.join('\n') + '\n')
+    const own = await runRules(shapeRoot, shapeRule)
+    check(`${label} is not a barrel`, own.checks[0].status === 'pass', own.checks[0].message)
+  }
+
+  // 多行 export 花括号同样是纯转发，不能因为写成了几行就漏判。
+  writeFileSync(join(shapeRoot, 'tools', 'index.js'), [
+    "import { a } from './a.js'",
+    'export {',
+    '  a,',
+    '}',
+    '',
+  ].join('\n'))
+  const multiLine = await runRules(shapeRoot, shapeRule)
+  check('a multi-line re-export is still a barrel', multiLine.checks[0].status === 'fail', multiLine.checks[0].message)
+
+  // 注释里出现的 import / export 不算数：规则读的是代码，不是文档。
+  writeFileSync(join(shapeRoot, 'tools', 'index.js'), [
+    '/**',
+    ' * This module imports { adoptTool } from ./adopt.js and re-exports it.',
+    ' */',
+    "export const name = 'one'",
+    '',
+  ].join('\n'))
+  const commentedShape = await runRules(shapeRoot, shapeRule)
+  check('import words in a comment do not make a barrel', commentedShape.checks[0].status === 'pass', commentedShape.checks[0].message)
+
   // An optional rule: a project that has not split its entry yet should not be
   // nagged, so `when` stays false and the rule is skipped entirely.
   writeFileSync(join(shapeRoot, 'tools', 'index.js'), "export const name = 'one'\n")
