@@ -254,6 +254,21 @@ markdown 里的**相对链接**必须解析得到。跳过 `http(s)://`、`mailt
 
 `excuse` 是必需的：写「`danger-full-access` 就是没隔离，不要那样说」正是修复本身，不该被判红。第一版没有 `没隔离` 这个变体，规则当场抓到了我们自己刚写的警告句——**误报和真报一起出现，是检验 excuse 写法的机会**。
 
+### `module-shape`
+
+```jsonc
+{ "id": "tools:module-shape", "type": "module-shape",
+  "entry": "tools/index.js", "required": false, "level": "warn", "when": "withTool" }
+```
+
+**一个能力明明有、却「加载不了」，最常见的原因不是代码坏了，而是宿主读的还是旧的那一代模块。** 用 `link:` 装的插件从 profile 的 `node_modules` 解析，而宿主的 HMR **刻意不监听 `node_modules`**。于是改一个函数体是安全的；改「一个模块 import / export 什么」不是——把 `tools/index.js` 从单文件拆成「桶文件 + 若干子模块」，已经在跑的宿主仍然握着先前求值出的那套绑定，工具就此消失，而且**任何地方都不报错**。
+
+这条规则判的就是那个桶形状：入口里**有 import 或 re-export，却没有任何自己的声明**，即报。命中时给出的不是「检查失败」，而是那句话本身——重启宿主，或者先在沙盒里验证。
+
+实测来由：把 1194 行的 `tools/index.js` 按职责拆成 10 个文件之后，宿主里的工具全部消失，而 `node --check` 是绿的、`import()` 能成功、沙盒里也一切正常。真正的原因只有一个——**那个宿主进程比这次拆分更早启动**。这个判据在沙盒与静态检查里都抓不到，因为它们读取的都是**新**代码。
+
+`required: false` 让还没有 `tools/` 的项目不被这条规则打扰（生成器產出的是单文件 `tools/example.js`，天然安全）。`when: "withTool"` 让它只跟带工具的构建一起出现。
+
 ### 通用规则（与方案引擎共用）
 
 `file-exists`、`file-absent`、`files-listed`、`placeholder-free`、`json-field`、`frontmatter-name`——语义见 [`SCHEMES.md`](SCHEMES.md)，同一套实现、同一套 pass/warn/fail。

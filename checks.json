@@ -49,6 +49,11 @@
       ]
     },
     {
+      "id": "tools:module-shape",
+      "type": "module-shape",
+      "entry": "tools/index.js"
+    },
+    {
       "id": "locale:parity",
       "type": "locale-parity",
       "files": [

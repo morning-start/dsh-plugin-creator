@@ -149,6 +149,12 @@ node scripts/check-project.mjs .    # 必须 0 fail
 - 加 `errors/` 条目 → 先 `list-errors.mjs` 看有没有重复。
 - 改 persona / skill → 先读 `docs/PHILOSOPHY.md`：哪些判断归引擎、哪些归 skill。
 
+### 改了模块结构，就重启宿主
+
+**改一个函数体是安全的；改一个模块 import / export 什么不是。** 本仓库以 `link:` 装进 `desktop` profile，包名落在 `<profile>/node_modules/` 下，而宿主 HMR **刻意不监听 `node_modules`**（[#3056](https://github.com/deepseek-ai/deepseek-harness/discussions/3056)）。于是把一个文件拆成「桶 + 子模块」之后，已经在跑的宿主仍握着旧的绑定集合：工具**无声消失**，而 `node --check` 绿、`import()` 成功、沙盒里也正常——因为三者读的都是新代码。
+
+判据与修法见 [`errors/module-shape.md`](errors/module-shape.md)，`module-shape` 规则守着桶形状。日常做法：**结构改完就重启宿主，或者干脆在沙盒里验**（沙盒起的是新进程，骗不到它）。
+
 用户文档（`README.md`、`docs/`）面向使用者，写「是什么、怎么用」；**不要往里写「改代码时要怎样」**——那是这份文件的事。
 
 ## 不要做

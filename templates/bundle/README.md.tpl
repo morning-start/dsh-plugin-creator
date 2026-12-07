@@ -10,7 +10,7 @@ Generated from the `@morning-start/dsh-plugin-creator` bundle template.
 
 ## Checks
 
-`checks.json` ships with this project so the rules it should not have to rediscover are already declared: relative documentation links resolve, the locale files carry the same keys, the entry and patch exist, and every file in the tree is inside `package.json` `files`.
+`checks.json` ships with this project so the rules it should not have to rediscover are already declared: relative documentation links resolve, the locale files carry the same keys, the entry and patch exist, every file in the tree is inside `package.json` `files`, and `tools/index.js` is still a module of its own rather than a barrel that a running host cannot follow.
 
 Run them with the `dsh_project_check` tool (it is mounted in Creator mode), or with the same check from the toolkit's own script:
 
@@ -46,12 +46,24 @@ Installing into the current environment is a deliberate step, not the default:
   local bundle install otherwise).
 
 A local directory install links this checkout, so later edits are picked up without
-reinstalling — but a changed module needs a restart to load a fresh module generation.
+reinstalling — **with one exception that costs hours if you do not know it.** The link
+resolves through the profile's `node_modules`, and the host's HMR deliberately does not
+watch `node_modules`. Editing a function body is safe. Changing what a module *imports
+or re-exports* is not: if you split `tools/index.js` into a barrel plus child modules, an
+already-running host keeps the bindings it evaluated earlier, and your tools stop
+appearing with no error anywhere. The fix is always the same — restart the host, or
+check a fresh instance in a sandbox first. The `tools:module-shape` rule in
+`checks.json` reports that barrel shape when it appears.
 
 ## Verify
 
 1. `dsh --profile <profile> --dump-config` shows the `{{rowId}}` row.
 2. The capability is actually there: {{verify}}
+
+If a capability that used to work has gone missing, suspect a stale module generation
+before suspecting the code: restart the host, then re-check. Verify structure changes in
+a sandbox (`dsh_sandbox`) — it starts a new process, so an old binding set cannot hide
+there.
 
 ## Releasing
 

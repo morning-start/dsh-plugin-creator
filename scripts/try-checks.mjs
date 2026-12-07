@@ -543,6 +543,44 @@ try {
   check('a publish piped into another command fails', pipedPublish.checks[0].status === 'fail', pipedPublish.checks[0].message)
   check('the finding explains the lost exit status', /exit status is lost/.test(pipedPublish.checks[0].message), pipedPublish.checks[0].message)
 
+  console.log('\nmodule shape')
+  const shapeRoot = join(work, 'shape')
+  const shapeRule = [{ id: 'shape', type: 'module-shape', entry: 'tools/index.js' }]
+  mkdirSync(join(shapeRoot, 'tools'), { recursive: true })
+
+  // A single-file module that both declares and registers — the shape the
+  // generator produces, and the one an already-running host re-reads safely.
+  writeFileSync(join(shapeRoot, 'tools', 'index.js'), [
+    "/** Registers everything in one module. */",
+    "export const name = 'one'",
+    "export function apply(ctx) { ctx.effect(() => ctx.tools.register({})) }",
+    "",
+  ].join('\n'))
+  const single = await runRules(shapeRoot, shapeRule)
+  check('a single-module entry passes', single.checks[0].status === 'pass', single.checks[0].message)
+
+  // The shape that broke: the entry became a barrel that only imports and
+  // re-exports, so a running host keeps the old binding set and the tools vanish.
+  writeFileSync(join(shapeRoot, 'tools', 'index.js'), [
+    "import { adoptTool } from './adopt.js'",
+    "import { pluginCheck } from './check.js'",
+    'export { adoptTool, pluginCheck }',
+    '',
+  ].join('\n'))
+  const barrel = await runRules(shapeRoot, shapeRule)
+  check('a barrel-only entry fails', barrel.checks[0].status === 'fail', barrel.checks[0].message)
+  check('the finding names the restart requirement', /restart/i.test(barrel.checks[0].message), barrel.checks[0].message)
+  check('the finding explains why the running host cannot follow', /node_modules|already running|HMR/i.test(barrel.checks[0].message), barrel.checks[0].message)
+
+  // An optional rule: a project that has not split its entry yet should not be
+  // nagged, so `when` stays false and the rule is skipped entirely.
+  writeFileSync(join(shapeRoot, 'tools', 'index.js'), "export const name = 'one'\n")
+  const optional = await runRules(shapeRoot, [{ id: 'shape', type: 'module-shape', entry: 'tools/index.js', required: false }])
+  check('a missing entry is skipped when the rule is optional', optional.checks[0].status === 'pass', optional.checks[0].message)
+
+  const absent = await runRules(shapeRoot, [{ id: 'shape', type: 'module-shape', entry: 'tools/nope.js' }])
+  check('a missing entry fails when the rule is required', absent.checks[0].status === 'fail', absent.checks[0].message)
+
   console.log('\nchecks file')
   await expectError('a missing checks file is an error', () => loadChecks(work), /no checks file/)
   writeFileSync(join(work, 'checks.json'), JSON.stringify({ version: 1, rules: [{ id: 'entry', type: 'file-exists', path: 'package.json' }] }))

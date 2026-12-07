@@ -173,8 +173,17 @@ try {
     // The starter checks file must actually pass on the project it ships with.
     const starter = await runProjectChecks(dest)
     check(`${label}: the starter checks pass`, starter.ok === true, JSON.stringify(starter.checks.filter(item => item.status !== 'pass')))
+    // 10 shared rules plus tools:module-shape, which ships in every build
+    // because checks.json is data with no recipe values at check time; a Chinese
+    // locale adds locale:parity on top.
+    const shared = 11
     check(`${label}: the zh variant declares locale parity`,
-      values.titleZh === undefined ? starter.ran === 10 : starter.ran === 11, `${starter.ran} rules ran`)
+      values.titleZh === undefined ? starter.ran === shared : starter.ran === shared + 1, `${starter.ran} rules ran`)
+    // The module-shape guard ships in every build and stays silent until the
+    // project grows a tools/index.js, so a fresh project is never nagged.
+    check(`${label}: the module-shape rule always ships and tolerates a missing entry`,
+      JSON.parse(readFileSync(join(dest, 'checks.json'), 'utf8')).rules
+        .some(rule => rule.type === 'module-shape' && rule.required === false))
     // The release standard has to arrive with the project, not live only in the
     // toolkit: the four steps, and a pipeline that stores no registry token.
     const readme = readFileSync(join(dest, 'README.md'), 'utf8')

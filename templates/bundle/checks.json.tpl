@@ -22,6 +22,13 @@
       "equals": "./cordis.patch.yml"
     },
     {
+      "id": "tools:module-shape",
+      "type": "module-shape",
+      "entry": "tools/index.js",
+      "required": false,
+      "level": "warn"
+    },
+    {
       "id": "bundle:files-listed",
       "type": "files-listed",
       "manifest": "package.json",
