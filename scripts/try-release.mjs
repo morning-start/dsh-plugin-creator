@@ -41,6 +41,13 @@ try {
   check('rc.5 is above rc.4', satisfies('0.2.2-rc.5', '>=0.2.2-rc.4'))
   check('rc.5 is below rc.10 numerically', satisfies('0.2.2-rc.5', '>=0.2.2-rc.10') === false)
   check('a caret on 0.x stays in the minor', satisfies('0.3.0', '^0.2.2') === false)
+  // `*` and `x` are how a package says "any version". Reporting them as an
+  // unsatisfied range would tell the author their package is incompatible with
+  // the DSH it is running on — a false failure on a perfectly ordinary manifest.
+  check('a star range accepts any version', satisfies('0.2.2', '*') === true)
+  check('a lone x accepts any version', satisfies('0.2.2', 'x') === true)
+  check('an empty-ish any still accepts a prerelease', satisfies('0.2.2-rc.5', '*') === true)
+  check('a star inside an alternative still matches', satisfies('0.2.2', '^9.0.0 || *') === true)
 
   console.log('\nreadiness on a good package')
   const good = join(work, 'good')
