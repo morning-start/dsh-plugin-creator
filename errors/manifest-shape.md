@@ -28,7 +28,7 @@ check: manifest-shape
 | Client / dual-face | `"dsh": { "client": ... }` + `exports["./client"]` |
 | Profile 依赖 | `"dsh": { "profile": { "bundles": [...] } }` |
 
-不适用：`.dsh-plugin` 目录——那是外部 plugin-registry 机制，不是 package.json。
+这条只管 `package.json` 里的 `dsh` 字段。插件目录里放什么（`lib/`、`tools/`、`skills/`、`templates/`）由 `dsh.bundle.patch` 指向的 patch 决定，不是这里的判据。
 
 ## 症状
 
