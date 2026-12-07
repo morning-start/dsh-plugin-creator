@@ -10,7 +10,7 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { generate, loadRecipe, render, test } from '../lib/generate.js'
+import { buildValues, generate, loadRecipe, render, test } from '../lib/generate.js'
 import { covers, runRules, walk } from '../lib/rules.js'
 import { scaffold } from '../lib/scaffold.js'
 import { runProjectChecks } from '../lib/checks.js'
@@ -114,6 +114,16 @@ try {
     () => generate({ recipe, dest: join(work, 'x2'), values: { name: 'a', long: 'ab' }, derivations }), /at least 3 characters/)
   await expectError('a non-empty destination needs force',
     () => generate({ recipe, dest: out, values: { name: 'again', long: 'abc' }, derivations }), /not empty/)
+
+  // A boolean the caller sent as text: the tool is called by a model, and a CLI
+  // takes strings. "false" must not become true — that inverts the user's
+  // request (e.g. generate a tool they asked not to have).
+  for (const [given, expected] of [['false', false], ['true', true], ['no', false], ['yes', true], ['0', false], ['1', true], [false, false], [true, true], ['FALSE', false]]) {
+    const { values } = buildValues(recipe, { name: 'x y', long: 'abc', flag: given }, derivations)
+    check(`boolean ${JSON.stringify(given)} resolves to ${expected}`, values.flag === expected, `got ${JSON.stringify(values.flag)}`)
+  }
+  await expectError('an unparseable boolean is refused',
+    () => buildValues(recipe, { name: 'x y', long: 'abc', flag: 'maybe' }, derivations), /flag/)
 
   const forced = await generate({ recipe, dest: out, values: { name: 'again', long: 'abc' }, derivations, force: true })
   check('force writes anyway', forced.files.length > 0)
