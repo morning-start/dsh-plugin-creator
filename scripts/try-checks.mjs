@@ -271,6 +271,29 @@ try {
   ].join('\n'))
   const presetScoped = await scopeOf()
   check('rows inside a preset are not Host level', presetScoped.status === 'pass', presetScoped.message)
+  // 回归：同一个预设写成 `- insert:` 时，它的子项在 4 格缩进上。旧判定把
+  // "缩进 <= 4" 当成「离开了 insert 块」，于是把预设本身报成 Host 行——
+  // 同一个 bundle 只因为少缩进两个空格就红。两种写法必须得到同一个结论。
+  writeFileSync(join(scopeRoot, 'cordis.patch.yml'), [
+    '- insert:',
+    '    - id: preset-x',
+    "      name: '@deepseek-ai/dsh-agent-preset'",
+    '      config:',
+    '        id: x',
+    '        plugins:',
+    '          - id: x-tools',
+    "            name: '@scope/x/tools'",
+  ].join('\n'))
+  const insertedPreset = await scopeOf()
+  check('a preset inserted at indent 4 is not Host level', insertedPreset.status === 'pass', insertedPreset.message)
+  // 反例：`- insert:` 下真的插了一个非预设行，那才是 Host 级。
+  writeFileSync(join(scopeRoot, 'cordis.patch.yml'), [
+    '- insert:',
+    '    - id: x-host',
+    "      name: '@scope/x'",
+  ].join('\n'))
+  const insertedHost = await scopeOf()
+  check('a non-preset row inserted at indent 4 is Host level', insertedHost.status === 'warn', insertedHost.message)
   // 注释里的示例不该让人误报。
   writeFileSync(join(scopeRoot, 'cordis.patch.yml'), [
     '# - insert:',
@@ -280,6 +303,26 @@ try {
   ].join('\n'))
   const commented = await scopeOf()
   check('a commented-out Host row is not a finding', commented.status === 'pass', commented.message)
+  // 结论不能取决于缩进宽度。同一个 bundle 写成 `- insert:`（子项 4 格）还是
+  // `  - insert:`（子项 6 格），是同一条配置；只要有一边判错，就是把空格当语义。
+  // 这一条守住整条不变量：预设恒 pass、非预设 Host 行恒 warn，与缩进无关。
+  const emit = (indent, kind) => {
+    const pad = ' '.repeat(indent)
+    const inner = ' '.repeat(indent + 2)
+    const deep = ' '.repeat(indent + 4)
+    // `name:` is a field OF the row, so it sits one level under `- id:`.
+    const lines = [`${pad}- insert:`, `${inner}- id: ${kind === 'preset' ? 'preset-x' : 'x-host'}`, `${inner}  name: ${kind === 'preset' ? "'@deepseek-ai/dsh-agent-preset'" : "'@scope/x'"}`]
+    if (kind === 'preset') lines.push(`${inner}  config:`, `${deep}  id: x`, `${deep}  plugins:`, `${deep}    - id: x-tools`, `${deep}      name: '@scope/x/tools'`)
+    return lines.join('\n')
+  }
+  for (const indent of [0, 2, 4]) {
+    writeFileSync(join(scopeRoot, 'cordis.patch.yml'), emit(indent, 'preset'))
+    const preset = await scopeOf()
+    check(`a preset inserted at indent ${indent} is not Host level`, preset.status === 'pass', preset.message)
+    writeFileSync(join(scopeRoot, 'cordis.patch.yml'), emit(indent, 'host'))
+    const host = await scopeOf()
+    check(`a non-preset row inserted at indent ${indent} is Host level`, host.status === 'warn', host.message)
+  }
 
   console.log('\nundeclared inject')
   const injectRoot = join(work, 'inject')
