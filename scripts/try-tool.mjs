@@ -9,6 +9,7 @@
 // which is git-ignored.
 
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { writeFileSync as writeLogFile } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -78,6 +79,120 @@ try {
   if (!/no sandbox/.test(error.message)) throw error
 }
 if (sandboxUnknown !== 'threw') throw new Error(`dsh_sandbox remove on an unknown sandbox: ${sandboxUnknown}`)
+
+// Every value a tool body returns crosses the host boundary as LOSSLESS JSON:
+// snapshotJsonValue() rejects the whole object when any key holds `undefined`
+// (it does not drop the key), and the Host then fails the call with
+// `value is not lossless JSON` before `summary` is ever rendered. A lib-level
+// test cannot see that, because it checks the engine result rather than the
+// tool contract — so assert the contract here.
+function assertToolValue(definition, value) {
+  const name = definition.name
+  // Mirrors the host's snapshot: undefined anywhere in the tree is fatal.
+  const walk = (node, path) => {
+    if (node === undefined) throw new Error(`${name}: ${path} is undefined — the host rejects the whole value as "not lossless JSON"`)
+    if (typeof node === 'function' || typeof node === 'symbol' || typeof node === 'bigint') {
+      throw new Error(`${name}: ${path} is a ${typeof node} — not lossless JSON`)
+    }
+    if (Array.isArray(node)) {
+      node.forEach((item, index) => walk(item, `${path}[${index}]`))
+      return
+    }
+    if (node !== null && typeof node === 'object') {
+      for (const key of Object.keys(node)) walk(node[key], `${path}.${key}`)
+    }
+  }
+  walk(value, 'value')
+  const schema = definition.output?.schema
+  if (schema === undefined) throw new Error(`${name}: declares no output.schema`)
+  const missing = (schema.required ?? []).filter((key) => value?.[key] === undefined)
+  if (missing.length > 0) throw new Error(`${name}: output is missing required ${missing.join(', ')}`)
+  if (typeof value.action !== 'string' || typeof value.ok !== 'boolean' || typeof value.summary !== 'string') {
+    throw new Error(`${name}: output.action/ok/summary have the wrong types`)
+  }
+}
+assertToolValue(sandbox, sandboxEmpty)
+
+// `http` is where this bit hardest: `location` and `contentType` are only
+// present when the response sends those headers, so a response without a
+// Location header (or without a Content-Type) used to make every probe fail
+// with "value is not lossless JSON" — even though the request had succeeded.
+{
+  const { createServer } = await import('node:http')
+  const server = createServer((request, response) => {
+    if (request.url.startsWith('/redirect')) {
+      // A 3xx with no Location and no Content-Type: both conditional keys absent.
+      response.writeHead(302)
+      response.end()
+      return
+    }
+    // A bare 204-style answer with no body and no Content-Type.
+    response.writeHead(200, { 'location': '/somewhere' })
+    response.end('{"ok":true}')
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const port = server.address().port
+  const probeRoot = join(repo, 'tmp', 'http-probe')
+  rmSync(probeRoot, { recursive: true, force: true })
+  const probeData = join(repo, 'tmp', 'http-probe-data')
+  rmSync(probeData, { recursive: true, force: true })
+  try {
+    const { Sandboxes } = await import('../lib/sandbox.js')
+    const boxes = new Sandboxes(probeRoot, { dataRoot: probeData })
+    await boxes.create('probe', {})
+    mkdirSync(boxes.paths('probe').base, { recursive: true })
+    // The sandbox reads its URL back out of its own startup log, so seed that
+    // log instead of starting a host: no model, no port dance, still the real
+    // code path from recordedUrl() through fetch() to the tool's output.
+    writeLogFile(boxes.paths('probe').log, `dsh web: http://127.0.0.1:${port}/?token=probe-token\n`)
+
+    const bare = await sandbox.execute({ action: 'http', name: 'probe', path: '/bare', project: probeRoot, dataRoot: probeData }, {})
+    assertToolValue(sandbox, bare)
+    if (bare.data.status !== 200) throw new Error(`dsh_sandbox http on a stub 200 returned status ${bare.data.status}`)
+    if ('contentType' in bare.data) throw new Error('dsh_sandbox http invented a contentType the response did not send')
+
+    const redirect = await sandbox.execute({ action: 'http', name: 'probe', path: '/redirect', project: probeRoot, dataRoot: probeData }, {})
+    assertToolValue(sandbox, redirect)
+    if (redirect.data.status !== 302) throw new Error(`dsh_sandbox http on a stub 302 returned status ${redirect.data.status}`)
+    if ('location' in redirect.data) throw new Error('dsh_sandbox http invented a location the response did not send')
+
+    const withLocation = await sandbox.execute({ action: 'http', name: 'probe', path: '/odd', project: probeRoot, dataRoot: probeData }, {})
+    assertToolValue(sandbox, withLocation)
+    if (withLocation.data.location !== '/somewhere') throw new Error(`dsh_sandbox http dropped the Location header it did get: ${withLocation.data.location}`)
+
+    // `status` and `start` carry the same conditional keys, so walk every branch:
+    // a free port (no url/http), a probe that fails (no http), and the reuse path
+    // of `start`, which records no pid.
+    const statusFree = await sandbox.execute({ action: 'status', name: 'probe', project: probeRoot, dataRoot: probeData }, {})
+    assertToolValue(sandbox, statusFree)
+    if (statusFree.data.running !== false) throw new Error(`dsh_sandbox status on a free port said running: ${statusFree.data.running}`)
+
+    // Repoint the register at a port that IS listening, so `status` takes the
+    // reachable branch instead of short-circuiting on a free port.
+    const dead = createServer((request, response) => response.end('x'))
+    await new Promise((resolve) => dead.listen(0, '127.0.0.1', resolve))
+    boxes.update('probe', { port: dead.address().port })
+    try {
+      const statusAlive = await sandbox.execute({ action: 'status', name: 'probe', project: probeRoot, dataRoot: probeData }, {})
+      assertToolValue(sandbox, statusAlive)
+      if (statusAlive.data.running !== true) throw new Error(`dsh_sandbox status on a listening port said running: ${statusAlive.data.running}`)
+
+      // `start` over a port that is already taken takes the reuse branch, which
+      // owns no pid. That branch must still return lossless JSON.
+      const reused = await sandbox.execute({ action: 'start', name: 'probe', project: probeRoot, dataRoot: probeData }, {})
+      assertToolValue(sandbox, reused)
+      if (reused.data.alreadyRunning !== true) throw new Error(`dsh_sandbox start on a taken port reported alreadyRunning: ${reused.data.alreadyRunning}`)
+    } finally {
+      await new Promise((resolve) => dead.close(resolve))
+    }
+
+    console.log(`dsh_sandbox: http/status stay lossless JSON (${bare.data.status}, ${redirect.data.status}, ${withLocation.data.status}; running: ${statusFree.data.running})`)
+  } finally {
+    await new Promise((resolve) => server.close(resolve))
+    rmSync(probeRoot, { recursive: true, force: true })
+    rmSync(probeData, { recursive: true, force: true })
+  }
+}
 
 // The release tool shares lib/release.js with the CLI; try-release.mjs covers the
 // engine, this only proves the tool is wired to it.
