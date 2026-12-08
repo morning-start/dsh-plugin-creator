@@ -137,8 +137,17 @@ assertToolValue(sandbox, sandboxEmpty)
   const probeData = join(repo, 'tmp', 'http-probe-data')
   rmSync(probeData, { recursive: true, force: true })
   try {
+    // A fake `dsh` launcher: `create` shells out to it (--dump-config, plugin add)
+    // and CI has no real one on PATH. A plain settle-and-exit script is enough —
+    // this case never starts a host, it only seeds the log the probe reads.
+    const fakeDsh = join(probeRoot, 'fake-dsh.mjs')
+    mkdirSync(probeRoot, { recursive: true })
+    writeLogFile(fakeDsh, 'process.exit(0)\n')
     const { Sandboxes } = await import('../lib/sandbox.js')
-    const boxes = new Sandboxes(probeRoot, { dataRoot: probeData })
+    const boxes = new Sandboxes(probeRoot, {
+      dataRoot: probeData,
+      launcher: `${process.execPath} "${fakeDsh}"`,
+    })
     await boxes.create('probe', {})
     mkdirSync(boxes.paths('probe').base, { recursive: true })
     // The sandbox reads its URL back out of its own startup log, so seed that
