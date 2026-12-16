@@ -14,6 +14,7 @@ import { buildValues, generate, loadRecipe, render, test } from '../lib/generate
 import { covers, runRules, walk } from '../lib/rules.js'
 import { scaffold } from '../lib/scaffold.js'
 import { runProjectChecks } from '../lib/checks.js'
+import { satisfies } from '../lib/release.js'
 
 const repo = fileURLToPath(new URL('..', import.meta.url))
 const work = join(repo, 'tmp', 'test-generate')
@@ -183,6 +184,13 @@ try {
     // The starter checks file must actually pass on the project it ships with.
     const starter = await runProjectChecks(dest)
     check(`${label}: the starter checks pass`, starter.ok === true, JSON.stringify(starter.checks.filter(item => item.status !== 'pass')))
+    // Without `engines.dsh`, DSH cannot refuse an install it will not run, so a
+    // mismatch only surfaces later as a plugin that does not activate. Assert the
+    // manifest carries one, and that the release check's own semver logic accepts
+    // the DSH line this toolkit targets.
+    const manifest = JSON.parse(readFileSync(join(dest, 'package.json'), 'utf8'))
+    check(`${label}: the manifest declares engines.dsh`, typeof manifest.engines?.dsh === 'string', JSON.stringify(manifest.engines))
+    check(`${label}: the declared range accepts DSH 0.3.0-rc.3`, satisfies('0.3.0-rc.3', manifest.engines?.dsh ?? '') === true, String(manifest.engines?.dsh))
     // 10 shared rules plus tools:module-shape, which ships in every build
     // because checks.json is data with no recipe values at check time; a Chinese
     // locale adds locale:parity on top.

@@ -3,6 +3,9 @@
   "version": "0.7.4",
   "type": "module",
   "description": "Plugin-development toolkit for DeepSeek Harness: adds bundle and skill checks plus bundled skills to Creator mode only.",
+  "engines": {
+    "dsh": "^0.3.0-rc.3"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/morning-start/dsh-plugin-creator.git"

@@ -131,7 +131,7 @@ node scripts/release.mjs check .
 | `release:size` | 解包后 < 5 MB（warn） |
 | `release:contents` | tarball 里有 `package.json`、`README.md`、`icon.svg` |
 
-> **兼容性为什么重要**：`dsh plugin add` 由 DSH 校验版本要求，不满足会直接拒绝安装（真实事故：插件依赖 `alpha` 线、运行时是 `rc` 线，装不上）。在包里写 `"engines": { "dsh": "^0.2.2-rc.5" }`，DSH 就能在装之前拒绝，而不是装完激活失败。
+> **兼容性为什么重要**：`dsh plugin add` 由 DSH 校验版本要求，不满足会直接拒绝安装（真实事故：插件依赖 `alpha` 线、运行时是 `rc` 线，装不上）。在包里写 `"engines": { "dsh": "^0.3.0-rc.3" }`，DSH 就能在装之前拒绝，而不是装完激活失败。
 
 ## 2. 打包
 

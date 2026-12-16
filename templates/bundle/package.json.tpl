@@ -4,6 +4,9 @@
   "private": true,
   "type": "module",
   "description": {{description|json}},
+  "engines": {
+    "dsh": {{dshRange|json}}
+  },
   "exports": {
     ".": "./index.js",
     "./locale/*.json": "./locale/*.json",

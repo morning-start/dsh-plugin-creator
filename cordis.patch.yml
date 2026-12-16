@@ -20,7 +20,7 @@
 # IMPORTANT — the preset override replaces the whole `config`; patches never
 # deep-merge. The plugin list from `# --- shipped preset-cordis ---` to
 # `# --- end shipped ---` is a verbatim copy of
-# `@deepseek-ai/dsh-web-app/presets/cordis.patch.yml` at DSH 0.2.2-rc.5, with
+# `@deepseek-ai/dsh-web-app/presets/cordis.patch.yml` at DSH 0.3.0-rc.3, with
 # only the indentation shifted (the row is an override, not an insert).
 # Re-copy that block after upgrading DSH, or Creator mode silently loses the
 # shipped rows that the new version added.
@@ -30,7 +30,7 @@
   name: '@deepseek-ai/dsh-agent-preset'
   config:
     id: cordis
-    order: 4
+    order: 5
     plugins:
       # The dsh-doc skill owns plugin implementation and authorization guidance.
       - id: persona
@@ -53,9 +53,6 @@
         disabled: !!js process.platform !== 'win32'
       - id: tool-fs
         name: '@deepseek-ai/dsh-tool-fs'
-        config:
-          # Set true to add the apply_patch tool beside edit.
-          applyPatch: false
       - id: tool-fs-search
         name: '@deepseek-ai/dsh-tool-fs-search'
         config:
@@ -154,6 +151,13 @@
             - !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@deepseek-ai/dsh-agent-preset/package.json')), 'skills')
       - id: tool-skill
         name: '@deepseek-ai/dsh-tool-skill'
+        config:
+          # Two shipped skills this mode does not use. The list has to be restated
+          # here: an override replaces the whole config, so dropping it would put
+          # both skills back into Creator mode's catalog.
+          excludedSkills:
+            - official-plugins
+            - personalized-pages
       - id: present
         name: '@deepseek-ai/dsh-tool-present'
       - id: tool-plugin-manager

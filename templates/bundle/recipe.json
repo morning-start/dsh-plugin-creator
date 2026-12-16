@@ -40,6 +40,13 @@
       "pattern": "^\\d+\\.\\d+\\.\\d+(-[0-9A-Za-z.-]+)?$"
     },
     {
+      "name": "dshRange",
+      "default": "^0.3.0-rc.3",
+      "transform": "trim",
+      "pattern": "^(\\*|[\\^~]?\\d+\\.\\d+\\.\\d+(-[0-9A-Za-z.-]+)?)$",
+      "patternMessage": "use a semver range such as \"^0.3.0-rc.3\""
+    },
+    {
       "name": "rowId",
       "derive": "rowId",
       "transform": "trim",
