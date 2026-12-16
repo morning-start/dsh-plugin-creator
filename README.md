@@ -160,7 +160,9 @@ patch **只**覆写出厂的 `preset-cordis` 一行，并在它的插件列表�
 - `creator-tools` → `@morning-start/dsh-plugin-creator/tools`，在这个预设的上下文里注册工具；
 - `creator-skills` → 第二个 `@deepseek-ai/dsh-skill-filesystem` 提供者，`includeDefaultRoots: false`，`customSkillDirs` 指向本包 `skills/`。
 
-**没有 Host 行，这是刻意的。** Host 行不分预设、每个会话都加载；而这个包没有任何东西属于那一层——工具按预设注册，skill 是按预设隔离的提供者。留一行「今天什么都不注册」的 Host 行不是免费的：它把 `index.js` 塞进每个 profile 的插件树，之后任何一次对它的改动都会悄悄作用到所有模式。装没装由 `package.json` 里的 `dsh.bundle.patch` 决定，不靠 patch 里有没有行。`scripts/check-patch.mjs` 会把任何 Host 级 `insert` 判成失败。
+**Host 层只有一行，而且它什么都不注册。** 这一行叫 `creator-host`，`name` 就是本包名——它存在的唯一目的是**被看见**：插件面板（`dshmarket` 以及共用同一判定的插件列表）判断「已生效」时读的是 loader 的入口列表，只认「入口名是本包或它的子路径」。而挂在**预设里**的行是按 agent 挂载的，启动时不是 loader 入口，于是判定永远落到「已安装，重启后生效」——重启多少次都不会变。加了这行之后面板才会显示已生效。
+
+代价就是当初拒绝它的那条：`index.js` 现在会加载进每个 profile，以后任何一次对它的改动都会作用到所有模式。所以它必须永远是空操作（今天就是 `export function apply(ctx) { void ctx }`），能力一律留在下面的预设里。`scripts/check-patch.mjs` 允许且只允许这一行：多插一行就失败，`name` 写错也失败。装没装仍由 `package.json` 里的 `dsh.bundle.patch` 决定。
 
 卸载会移除整个 patch 层，`preset-cordis` 回落到出厂声明，工具与 skill 一并消失。其他预设既没有被 patch，也没有被复述。
 

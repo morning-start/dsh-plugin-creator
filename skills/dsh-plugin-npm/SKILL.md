@@ -38,8 +38,8 @@ curl -s https://registry.npmjs.org/<name>/<version> | jq '.version, ._npmUser'
 
 这两处是**模块说明符**，不是注释：漏一处，包装得上但工具或 skill 加载不出来。
 
-> 本仓库的 patch **没有 Host 行**（见 README「只在创造模式」），所以没有第三处要跟着改。
-> 如果你的包有 Host 行，它的 `name` 也是模块说明符，同样要改。
+> 本仓库的 patch 有**一行** Host 身份行 `creator-host`（见 README「只在创造模式」），它的 `name` 就是包名——改名时这是第三处要跟着改的地方，漏了面板就认不出这个包。
+> 你自己的包只要有 Host 行，同理。
 
 还要顺手 grep 一遍你自己仓库里的**断言**：`checks.json` 里常有 `package-name` 之类的规则，文档/技能里也有写着旧包名的命令示例。改名后先跑全量检查，让它告诉你漏了哪里：
 

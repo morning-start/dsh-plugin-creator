@@ -28,13 +28,25 @@ const problems = []
 if (shippedRow === undefined) problems.push('shipped patch has no preset-cordis row')
 if (oursRow === undefined) problems.push('our patch has no preset-cordis override')
 
-// The bundle must mount only inside a preset. A Host-level insert row loads in
-// every session whatever its preset, so it is a scope leak even when the row
-// registers nothing today — `index.js` is then loaded everywhere and any later
-// change to it silently reaches every mode. Identity does not need a Host row:
-// the host recognises an installed bundle by `dsh.bundle.patch` in package.json.
-if (inserted.length > 0) {
-  problems.push(`Host-level insert rows mount in every preset: ${inserted.map((row) => row.id ?? '(no id)').join(', ')}`)
+// Exactly one Host-level row is allowed, and it must be the no-op identity row.
+//
+// The panels (dshmarket, and the plugin list that shares its verdict) decide
+// 「已生效」from the loader's entry list. A row mounted *inside a preset* is
+// mounted per agent, so it never becomes a loader entry at boot, and without an
+// entry the verdict is「已安装，重启后生效」for good — that is the bug this row
+// fixes, not a scope decision.
+//
+// The allowlist is what keeps the old rule's point: a capability must never
+// quietly land in every profile. Everything this bundle *does* still belongs to
+// `preset-cordis`; adding a second Host row fails here.
+const HOST_ROWS = ['creator-host']
+const unexpected = inserted.filter((row) => !HOST_ROWS.includes(row.id))
+if (unexpected.length > 0) {
+  problems.push(`unexpected Host-level insert rows: ${unexpected.map((row) => row.id ?? '(no id)').join(', ')}`)
+}
+const identity = inserted.find((row) => row.id === 'creator-host')
+if (identity !== undefined && identity.name !== '@morning-start/dsh-plugin-creator') {
+  problems.push('creator-host must load this package by name, or the panels cannot see it')
 }
 
 if (shippedRow && oursRow) {
