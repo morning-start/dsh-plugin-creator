@@ -25,22 +25,6 @@
 # Re-copy that block after upgrading DSH, or Creator mode silently loses the
 # shipped rows that the new version added.
 
-# --- Host identity row (one row, no capability) ---
-#
-# The plugin panels decide「已生效」from the loader's entry list: an entry whose
-# `name` is this package, or one of its subpaths. Rows mounted *inside a preset*
-# are mounted per agent, so they are not loader entries at boot and can never
-# satisfy that check — the market then reports「已安装，重启后生效」forever,
-# however many times the user restarts.
-#
-# So this row exists to be *seen*, not to do anything: `index.js` registers
-# nothing and must stay that way. Its cost is the reason the old design refused
-# it — `index.js` now loads in every profile, and any later change to it reaches
-# every mode. Keep it a no-op, and keep the capability in the preset below.
-- insert:
-    - id: creator-host
-      name: '@morning-start/dsh-plugin-creator'
-
 # --- shipped preset-cordis (verbatim, re-indented) ---
 - id: preset-cordis
   name: '@deepseek-ai/dsh-agent-preset'
