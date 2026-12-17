@@ -33,8 +33,10 @@ lib/scaffold.js        该方案的「计算部分」：derive 函数 + 深检�
   "variables": [ /* 见下 */ ],
   "files": [
     { "from": "package.json.tpl", "to": "package.json" },
-    { "from": "index.js.tpl", "to": "index.js", "when": "withTool" },
-    { "from": "index.min.js.tpl", "to": "index.js", "when": "!withTool" },
+    { "from": "cordis.patch.yml.tpl", "to": "cordis.patch.yml", "when": "!withSkill && !presetScope" },
+    { "from": "cordis.patch.preset-skill.yml.tpl", "to": "cordis.patch.yml", "when": "withSkill && presetScope" },
+    { "from": "index.js.tpl", "to": "index.js", "when": "withTool && !presetScope" },
+    { "from": "index.hostonly.js.tpl", "to": "index.js", "when": "presetScope" },
     { "from": "skill.md.tpl", "to": "skills/{{skillName}}/SKILL.md", "when": "withSkill" },
     { "from": "gitignore.txt", "to": ".gitignore", "package": false }
   ],
@@ -65,15 +67,18 @@ lib/scaffold.js        该方案的「计算部分」：derive 函数 + 深检�
 
 ### `when` 的语法
 
-只有三种，故意不做通用表达式：
+只有四种，故意不做通用表达式（没有括号，从左往右读）：
 
 | 写法 | 含义 |
 |---|---|
 | `withSkill` | 值为真 |
 | `!withTool` | 值为假 |
 | `titleZh \|\| descriptionZh` | 任一为真 |
+| `!withSkill && presetScope` | 两个都成立（`&&` 组内全部成立） |
 
-空数组按假处理。
+空数组按假处理。混写时 `&&` 比 `||` 紧：`x || a && b` 读作 `x || (a && b)`，`a && b || x` 读作 `(a && b) || x`。
+
+`&&` 是为了表达真实存在的组合：`scope=preset` 决定 `index.js` 用哪个变体、`tools/` 要不要生成、patch 覆写哪个预设，而 skill 有无又是独立维度。用布尔变量组合代替加七八个派生变量。
 
 ### 占位符
 
@@ -87,6 +92,8 @@ lib/scaffold.js        该方案的「计算部分」：derive 函数 + 深检�
 转义是为 GitHub Actions 准备的：workflow 里到处是 `${{ secrets.X }}`，模板若不转义就会被当成占位符。写 `$\{{ github.ref }}`，产出 `${{ github.ref }}`。
 
 渲染完还剩下任何 `{{...}}` → **直接报错**。模板和 recipe 对不上时，宁可失败也不产出半成品。
+
+**检查的是模板，不是产物。** 一个变量的**值**里可以带 `{{...}}`：DSH 出货的创造模式预设里，persona 前缀就写着 `{{model}}`，而覆写那个预设的 bundle 必须一个字节不差地把它抄下来。所以「残留占位符」的判定读模板原文；值里的花括号是数据，不是模板。产物那一侧由 `placeholder-free` 规则单独看，需要放行 DSH 自己的 token 时用 `allow`。
 
 ### 文件
 
@@ -103,15 +110,25 @@ lib/scaffold.js        该方案的「计算部分」：derive 函数 + 深检�
 
 | `type` | 参数 | 查什么 |
 |---|---|---|
-| `placeholder-free` | — | 生成出来的文件里没有残留 `{{...}}` |
+| `placeholder-free` | `allow`、`exclude` | 生成出来的文件里没有残留 `{{...}}`；`allow` 放行 DSH 自己的运行时 token（如 `model`），`exclude` 跳过某个文件 |
 | `files-listed` | `manifest`、`exclude` | 每个生成的文件都被 `package.json` 的 `files` 覆盖（目录前缀、`*.json` 单层 glob 都算） |
 | `json-field` | `path`、`field`、`equals` | JSON 里的点路径存在且等于期望值 |
 | `file-exists` / `file-absent` | `path` | 存在 / 不存在 |
+| `file-contains` | `path`、`contains` | 文件里含这些子串（`path` 与子串都可以写占位符） |
 | `frontmatter-name` | `path`、`equals` | 文件 frontmatter 的 `name` 与期望一致 |
 
 `level: "warn"` 可以把一条降级成告警；`when` 同样可用；`path` 里可以写占位符。
 
 规则返回的判定和 `dsh_plugin_check` **同一套词表**（pass / warn / fail），所以一次生成会同时给出「方案自检」和「包结构深检」两份结论。
+
+## 一个方案，两个用途：生成与规范化
+
+同一份方案同时是**标准**：`lib/standard.js` 把「一个标准项目有哪些文件、声明哪些规则、`package.json` 要满足什么」写下来，`lib/conform.js` 拿它去量一个**已经存在**的项目（`dsh_plugin_adopt` 的前台）。于是：
+
+- **从零生成** → 产物必然满足标准。`scripts/try-conform.mjs` 对每种形状生成一次、再量一遍，某个文件不再生成或某条规则不再声明，它就红；
+- **已有项目** → 缺哪一件补哪一件，且**只补这个项目当前已经通过的东西**：一条今天会红的规则不会被写进它的 `checks.json`。
+
+两件事共用一份数据，所以「模板」和「规范化」不会各说一套。改模板忘了同步标准，`try-conform.mjs` 立刻红。
 
 ## 用另一个方案
 

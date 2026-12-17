@@ -15,7 +15,7 @@ export function pluginNew(defaultDirectory) {
   return {
     name: 'dsh_plugin_new',
     description:
-      'Create a new DSH plugin bundle from the standard template: package manifest, bundle patch, entry module, locale dictionaries, icon, README, and optionally an example tool and a skill. Deterministic — the same arguments always produce the same files. It runs dsh_plugin_check on the result and returns that report, so fix every reported failure before installing.',
+      'Create a new DSH plugin bundle from the standard template: package manifest, bundle patch, entry module, locale dictionaries, icon, README, marketplace claim, checks.json, and release workflow — optionally an example tool and a skill. Deterministic: the same arguments always produce the same files. It runs dsh_plugin_check on the result and returns that report, so fix every reported failure before installing. Pass scope "preset" for a bundle that belongs to Creator mode only (no Host row).',
     parameters: {
       type: 'object',
       properties: {
@@ -43,6 +43,11 @@ export function pluginNew(defaultDirectory) {
         version: { type: 'string', description: 'Package version. Defaults to 0.1.0.' },
         withTool: { type: 'boolean', description: 'Include and register an example tool (default true). Set false for a plugin that only wires services or a skill.' },
         withSkill: { type: 'boolean', description: 'Include a SKILL.md and a skill-provider row (default false). The skill is then listed in every preset, not only Creator mode.' },
+        scope: {
+          type: 'string',
+          enum: ['host', 'preset'],
+          description: 'Where the bundle mounts. "host" (default) inserts one row that loads in every session, whatever its preset. "preset" overrides the Creator-mode preset and appends its rows inside it — no Host row — and generates tools/index.js plus the ./tools export those rows name. Use "preset" when the plugin exists for one mode only.',
+        },
         force: { type: 'boolean', description: 'Write into a directory that already has files, overwriting only the files this template generates.' },
         recipe: {
           type: 'string',

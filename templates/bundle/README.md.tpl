@@ -57,7 +57,7 @@ check a fresh instance in a sandbox first. The `tools:module-shape` rule in
 
 ## Verify
 
-1. `dsh --profile <profile> --dump-config` shows the `{{rowId}}` row.
+1. {{verifyConfig}}
 2. The capability is actually there: {{verify}}
 
 If a capability that used to work has gone missing, suspect a stale module generation
@@ -119,6 +119,9 @@ cannot quietly erode.
   artwork when the icon is missing or does not decode.
 - Fill in `locale/en.json`'s `meta.description`: it is the text users read in
   Plugin Manager, and it should say what the plugin does and how to trigger it.
+- Read `market.json`. Its `description.en` is the **first sentence** of the
+  description, because a marketplace line is one sentence — it is what the entry
+  is generated from, and what a maintainer checks the code against.
 - Run the structural check before publishing:
   `dsh_plugin_check` with this directory, or `node scripts/new-bundle.mjs --help`
   from the toolkit that generated this bundle.

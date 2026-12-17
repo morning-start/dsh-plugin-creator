@@ -92,10 +92,17 @@ try {
   check('either side of ||', test('nope || flag', { flag: true }))
   check('false when nothing matches', test('nope', { flag: true }) === false)
   check('an empty array is falsy', test('list', { list: [] }) === false)
+  check('a conjunction needs every term', test('a && b', { a: true, b: true }) && !test('a && b', { a: true, b: false }))
+  check('a conjunction of a negation', test('!a && b', { a: false, b: true }))
+  check('|| branches hold their own conjunctions', test('x || a && b', { a: true, b: true }) && !test('a && b || x', { a: true, b: false }))
 
   console.log('\nrendering')
   check('a scalar', render('a{{x}}b', { x: 'X' }) === 'aXb')
   check('a JSON filter escapes quotes', render('{{x|json}}', { x: 'a"b' }) === '"a\\"b"')
+  // A value is data, not template: DSH's shipped Creator-mode preset carries a
+  // `{{model}}` persona token, and a bundle that restates that preset has to
+  // reproduce it instead of failing generation.
+  check('a value may carry braces of its own', render('a{{x}}b', { x: '{{model}}' }) === 'a{{model}}b')
   await expectError('an unresolved placeholder is fatal', async () => render('{{nope}}', {}), /unresolved placeholders/)
   await expectError('an unknown filter is fatal', async () => render('{{x|bogus}}', { x: 1 }), /unknown filter/)
 
@@ -223,6 +230,33 @@ try {
     check(`${label}: the shipped workflow does not pipe npm publish`,
       !/(?:npm|pnpm)\s+publish[^\n]*\|[^\n]*/.test(workflow.split('\n').filter(line => !/^\s*#/.test(line)).join('\n')))
   }
+
+  console.log('\nthe preset-scoped variant')
+  const presetDest = join(work, 'preset-scope')
+  const preset = await scaffold({
+    dest: presetDest,
+    packageName: '@scope/preset',
+    title: 'P',
+    description: 'A preset-scoped fixture generated for the engine tests.',
+    scope: 'preset',
+  })
+  const presetManifest = JSON.parse(readFileSync(join(presetDest, 'package.json'), 'utf8'))
+  check('it exports the tools subpath the preset row names', presetManifest.exports['./tools'] === './tools/index.js',
+    JSON.stringify(presetManifest.exports))
+  check('the generated patch mounts nothing at Host level',
+    preset.checks.checks.find(item => item.id === 'patch-scope')?.status === 'pass',
+    JSON.stringify(preset.checks.checks.find(item => item.id === 'patch-scope')))
+  check('index.js exists but registers nothing', readFileSync(join(presetDest, 'index.js'), 'utf8').includes('void ctx'))
+  check('tools/index.js is what the preset mounts', existsSync(join(presetDest, 'tools/index.js')))
+  const presetPatch = readFileSync(join(presetDest, 'cordis.patch.yml'), 'utf8')
+  check('the patch restates the preset it overrides',
+    presetPatch.includes('- id: preset-cordis') && presetPatch.includes("name: '@scope/preset/tools'"))
+  check('the shipped persona token survives byte for byte', presetPatch.includes('{{model}}'))
+  check('every shipped row is still there',
+    ['tool-plugin-market', 'excludedSkills', 'command-goal', 'workflow-ptc'].every(marker => presetPatch.includes(marker)))
+  check('the preset variant passes its own checks', preset.checks.ok === true,
+    JSON.stringify(preset.checks.checks.filter(item => item.status === 'fail')))
+  check('a generated project is publishable, not private', presetManifest.private === undefined)
 
   const walked = await walk(join(work, 'out'))
   check('walk lists generated files', walked.includes('data.json') && walked.includes('hello-world.txt'))

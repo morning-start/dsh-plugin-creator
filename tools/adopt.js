@@ -1,13 +1,13 @@
-/** `dsh_plugin_adopt`: audit an existing plugin and normalise it in place. */
+/** `dsh_plugin_adopt`: audit an existing plugin against the standard, then normalise it in place. */
 
 import { applyAdoption, auditProject, planAdoption } from '../lib/adopt.js'
-import { join } from 'node:path'
+import { STANDARD_VERSION } from '../lib/standard.js'
 
 export function adoptTool(defaultDirectory) {
   return {
     name: 'dsh_plugin_adopt',
     description:
-      'Bring an existing DSH plugin project up to the standard without rewriting it. Audits the bundle and the standard files, then applies only the deterministic additions: a repository field from the git remote, the tag-driven release workflow, a starter checks.json containing only rules the project already passes, .gitignore entries, and a market.json draft. Never overwrites an existing file, refuses a dirty working tree, and is idempotent. Reports the decisions it will not make (which preset a tool belongs to, a leaked home path) and the manual items (preset patch drift). Defaults to a plan; pass mode "apply" to write.',
+      `Measure an existing DSH plugin project against the standard template (generation ${STANDARD_VERSION}) and bring it up to it: it plans, it does not rewrite the plugin. Reports every standard file, the manifest fields, whether the project declares the rules it already passes, and whether its release pipeline is the fixed one, then applies only the deterministic part — a repository field from the git remote, missing standard files rendered from the template (README, icon, locale, .gitignore, the release workflow), a checks.json assembled from rules the project already passes, missing rules merged into an existing checks.json, .gitignore entries, a market.json draft. Never reformats an existing file, never adds a rule the project fails, refuses a dirty working tree, and is idempotent; the one replacement is a release workflow carrying this toolkit's own marker. Everything else is reported as a decision (which preset a tool belongs to, whether it is published) or a manual item (preset patch drift after a DSH upgrade). Defaults to a plan; pass mode "apply" to write.`,
     parameters: {
       type: 'object',
       properties: {
@@ -29,6 +29,16 @@ export function adoptTool(defaultDirectory) {
         properties: {
           directory: { type: 'string' },
           mode: { type: 'string', enum: ['plan', 'apply'] },
+          standard: { type: 'integer' },
+          shape: {
+            type: 'object',
+            properties: {
+              scope: { type: 'string' },
+              withTool: { type: 'boolean' },
+              withSkill: { type: 'boolean' },
+              hasZh: { type: 'boolean' },
+            },
+          },
           bundle: {
             type: 'object',
             properties: {
@@ -70,7 +80,7 @@ export function adoptTool(defaultDirectory) {
           skipped: { type: 'array', items: { type: 'string' } },
           blocked: { type: 'string' },
         },
-        required: ['directory', 'mode', 'bundle', 'actions', 'decisions', 'manual', 'applied', 'skipped'],
+        required: ['directory', 'mode', 'standard', 'shape', 'bundle', 'actions', 'decisions', 'manual', 'applied', 'skipped'],
       },
       render: (_args, value) => [{ type: 'text', text: renderAdoption(value) }],
     },
@@ -89,6 +99,13 @@ export function adoptTool(defaultDirectory) {
       return {
         directory,
         mode,
+        standard: STANDARD_VERSION,
+        shape: {
+          scope: plan.shape.scope ?? 'unknown',
+          withTool: plan.shape.withTool === true,
+          withSkill: plan.shape.withSkill === true,
+          hasZh: plan.shape.hasZh === true,
+        },
         bundle: audit.bundle.summary,
         actions: plan.actions.map(action => ({ id: action.id, path: action.path, detail: action.detail })),
         decisions: plan.decisions,
@@ -103,21 +120,22 @@ export function adoptTool(defaultDirectory) {
 
 export function renderAdoption(value) {
   const lines = [
-    `${value.directory} — bundle ${value.bundle.pass} pass, ${value.bundle.warn} warn, ${value.bundle.fail} fail`,
+    `${value.directory} — standard ${value.standard}, bundle ${value.bundle.pass} pass, ${value.bundle.warn} warn, ${value.bundle.fail} fail`,
+    `shape: ${value.shape.scope} scope${value.shape.withTool ? ', with a tool' : ''}${value.shape.withSkill ? ', with a skill' : ''}${value.shape.hasZh ? ', Chinese locale' : ''}`,
   ]
   if (value.blocked !== undefined) lines.push(`blocked: ${value.blocked}`)
   if (value.actions.length === 0) lines.push('nothing to add: the standard files are already there')
   else {
     lines.push(value.mode === 'apply' ? 'added:' : 'would add:')
-    for (const action of value.actions) lines.push(`  auto   ${action.id.padEnd(18)} ${action.detail}`)
+    for (const action of value.actions) lines.push(`  auto   ${action.id.padEnd(22)} ${action.detail}`)
   }
   if (value.decisions.length > 0) {
     lines.push('needs a decision (not touched):')
-    for (const item of value.decisions) lines.push(`  decide ${item.id.padEnd(18)} ${item.detail}`)
+    for (const item of value.decisions) lines.push(`  decide ${item.id.padEnd(22)} ${item.detail}`)
   }
   if (value.manual.length > 0) {
     lines.push('report only:')
-    for (const item of value.manual) lines.push(`  manual ${item.id.padEnd(18)} ${item.detail}`)
+    for (const item of value.manual) lines.push(`  manual ${item.id.padEnd(22)} ${item.detail}`)
   }
   for (const line of value.skipped) lines.push(`  = ${line}`)
   if (value.mode === 'apply' && value.applied.length > 0) {

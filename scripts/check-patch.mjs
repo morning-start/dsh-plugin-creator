@@ -66,4 +66,55 @@ if (shippedRow && oursRow) {
 }
 
 console.log(problems.length === 0 ? 'PATCH OK' : `PROBLEMS:\n- ${problems.join('\n- ')}`)
-process.exitCode = problems.length === 0 ? 0 : 1
+
+// --- the generated preset-scoped patch -------------------------------------
+//
+// The template can produce a preset-scoped bundle: it restates this very block
+// and appends its own rows inside the preset. That output is generated, not
+// hand-written, so it needs a check of its own — a wrong indent there is a patch
+// that installs and mounts nothing, and nothing else in the suite parses YAML.
+
+const { mkdtempSync, rmSync } = await import('node:fs')
+const { tmpdir } = await import('node:os')
+const { scaffold } = await import('../lib/scaffold.js')
+
+const generated = mkdtempSync(`${tmpdir()}\\patch-`)
+const generatedProblems = []
+try {
+  await scaffold({
+    dest: `${generated}\\plugin`,
+    packageName: '@example/preset-scope',
+    title: 'Preset scope',
+    description: 'A fixture generated to check the preset-scoped patch output.',
+    scope: 'preset',
+    withSkill: true,
+  })
+  const text = readFileSync(`${generated}\\plugin\\cordis.patch.yml`, 'utf8')
+  const rows = YAML.parse(text, options)
+  const inserted = rows.flatMap((row) => (Array.isArray(row?.insert) ? row.insert : []))
+  const override = rows.find((row) => row.id === 'preset-cordis')
+  if (!Array.isArray(rows) || rows.length !== 1) generatedProblems.push(`expected exactly one top-level row, got ${rows?.length}`)
+  if (inserted.length > 0) generatedProblems.push(`generated patch inserts at Host level: ${inserted.map((row) => row.id).join(', ')}`)
+  if (override === undefined) generatedProblems.push('generated patch has no preset-cordis override')
+  if (override !== undefined && shippedRow !== undefined) {
+    const shippedIds = shippedRow.config.plugins.map((row) => row.id)
+    const generatedIds = override.config.plugins.map((row) => row.id)
+    const lost = shippedIds.filter((id) => !generatedIds.includes(id))
+    const added = generatedIds.filter((id) => !shippedIds.includes(id))
+    if (lost.length > 0) generatedProblems.push(`generated patch dropped shipped rows: ${lost.join(', ')}`)
+    if (added.join(',') !== 'preset-scope-tools,preset-scope-skills') {
+      generatedProblems.push(`generated patch added ${added.join(', ') || '(none)'}, expected the bundle's own two rows`)
+    }
+    const persona = override.config.plugins.find((row) => row.id === 'persona')?.config?.prefix
+    if (!String(persona ?? '').includes('{{model}}')) {
+      generatedProblems.push('the shipped persona token {{model}} did not survive generation')
+    }
+  }
+  console.log(generatedProblems.length === 0
+    ? 'GENERATED PRESET PATCH OK'
+    : `GENERATED PRESET PATCH PROBLEMS:\n- ${generatedProblems.join('\n- ')}`)
+} finally {
+  rmSync(generated, { recursive: true, force: true })
+}
+
+if (problems.length > 0 || generatedProblems.length > 0) process.exitCode = 1

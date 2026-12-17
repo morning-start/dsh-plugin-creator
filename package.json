@@ -1,6 +1,6 @@
 {
   "name": "@morning-start/dsh-plugin-creator",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "type": "module",
   "description": "Plugin-development toolkit for DeepSeek Harness: adds bundle and skill checks plus bundled skills to Creator mode only.",
   "engines": {
@@ -35,6 +35,7 @@
     "check:project": "node scripts/check-project.mjs .",
     "check:checks": "node scripts/try-checks.mjs",
     "check:audit": "node scripts/try-audit.mjs",
+    "check:conform": "node scripts/try-conform.mjs",
     "check:market": "node scripts/try-market.mjs",
     "market": "node scripts/market-entry.mjs",
     "contract": "node scripts/gen-tools-contract.mjs --write",

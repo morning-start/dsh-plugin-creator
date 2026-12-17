@@ -6,8 +6,8 @@ README 讲能力，这个文件讲**具体是哪个工具、什么参数、边�
 
 | 能力 | 工具 / 技能 | CLI |
 |---|---|---|
-| 从标准模板起一个插件包 | `dsh_plugin_new` + 技能 `dsh-plugin-new`（负责问询） | `scripts/new-bundle.mjs` |
-| 把已有插件补成标准项目 | `dsh_plugin_adopt`（默认只出计划，`mode: apply` 才写） | `scripts/adopt.mjs` |
+| 从标准模板起一个插件包（Host 行 / 预设内，两种作用域） | `dsh_plugin_new` + 技能 `dsh-plugin-new`（负责问询） | `scripts/new-bundle.mjs` |
+| 把已有插件规范化到同一套标准，并列出它的优化清单 | `dsh_plugin_adopt`（默认只出计划，`mode: apply` 才写） | `scripts/adopt.mjs` |
 | 把模糊需求变成插件形态 | 技能 `dsh-plugin-new` 的构思流程 + `references/conception.md`（内化的场景驱动方法，不依赖外部技能） | — |
 | 检查一个包为什么装不上 / 显示不出来 | `dsh_plugin_check` | `scripts/try-tool.mjs`（只测自身） |
 | 项目自己的规范检查（断链 / locale / 分层 / console） | `dsh_project_check` | `scripts/check-project.mjs` |
@@ -102,6 +102,7 @@ README 讲能力，这个文件讲**具体是哪个工具、什么参数、边�
 | `rowId` / `toolName` / `skillName` / `version` | string | 覆盖推导值 |
 | `withTool` | boolean，默认 true | 是否生成并注册示例工具 |
 | `withSkill` | boolean，默认 false | 是否生成 SKILL.md 与 skill provider 行 |
+| `scope` | `host` / `preset`，默认 `host` | `host`：插一行，每个会话都加载。`preset`：覆写出货的创造模式预设、把行追加进它的 `plugins`，**没有 Host 行**，并额外生成 `tools/index.js` 与 `./tools` 导出（预设行挂的就是它） |
 | `force` | boolean | 允许写进非空目录（只覆盖本方案生成的文件） |
 | `recipe` | string | 用另一个方案（含 `recipe.json` 的目录）；默认内置 bundle 方案 |
 | `configPath` | string | 从 JSON 文件读上述字段，命令行参数优先 |
@@ -110,6 +111,24 @@ README 讲能力，这个文件讲**具体是哪个工具、什么参数、边�
 `warnings` 是「发版前该处理」的提醒（图标是占位、描述太短、skill 的部署级影响等），**不是错误**。
 
 方案格式见 [`SCHEMES.md`](SCHEMES.md)。
+
+### `dsh_plugin_adopt`
+
+把**已经存在**的插件量到同一套标准上，并施加能确定的那部分改动。默认只出计划。
+
+| 参数 | 类型 | 说明 |
+|---|---|---|
+| `path` | string | 插件包目录；默认取会话工作目录 |
+| `mode` | `plan` / `apply` | `plan`（默认）只报告；`apply` 写 auto 那部分 |
+| `force` | boolean | 工作区脏时仍然写。只在项目是你自己的、且计划已经读过时用 |
+
+输出：`{ directory, mode, standard, shape: { scope, withTool, withSkill, hasZh }, bundle: { pass, warn, fail }, actions[], decisions[], manual[], applied[], skipped[], blocked? }`。
+
+三桶：**auto**（确定性、幂等、凭空造不出事实）、**decide**（要项目主人拍：预设归属、要不要发布、workflow 是不是别人的）、**manual**（只报告：patch 漂移、Host 行作用域、今天会红的规则）。
+
+它会写的九类动作、六条硬约束、以及「优化清单就是 manual 那一份」的读法，见 [`ADOPT.md`](ADOPT.md)。
+
+**边界**：不重写代码、不重排人写过的文件、不猜预设归属；唯一会替换的既有文件是本工具**自己打过标记**的发布 workflow。**不覆盖**：文件在计划之后才出现的也跳过。
 
 ### `dsh_sandbox`
 
@@ -271,7 +290,9 @@ dsh-sandbox list --json               # 同理
 | 脚本 | 覆盖 |
 |---|---|
 | `scripts/try-tool.mjs` | 八个工具挂载 + 生成一个包并自检 + 守卫用例 11 条 + 沙盒宿主 2 条 |
-| `scripts/try-generate.mjs` | 通用引擎与规则引擎（40 项）+ 两种 bundle 变体 |
+| `scripts/try-conform.mjs` | 标准 ↔ 模板对账（五种形状）+ conform 的计划/应用/合并/workflow 归属/拒绝（约 60 项） |
+| `scripts/try-adopt.mjs` | 前台契约：audit 的形状、三类分桶、六条拒绝（约 25 项） |
+| `scripts/try-generate.mjs` | 通用引擎与规则引擎（40 项）+ 三种 bundle 变体 |
 | `scripts/try-sandbox.mjs` | 沙盒引擎（45 项，假启动器，不开真宿主） |
 | `scripts/try-sandbox-layout.mjs` | 沙盒布局（索引在项目、数据在临时目录、递归拒绝、原位重建、启动参数、三种 shell、update/rename/doctor） |
 | `scripts/try-release.mjs` | 发版检查（30 项：semver 子集、就绪检查、真实包面） |

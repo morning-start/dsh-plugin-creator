@@ -25,6 +25,7 @@ node scripts/list-errors.mjs          # errors/ 里有哪些卡片，按系统�
 node scripts/try-checks.mjs      # 规则引擎与项目检查
 node scripts/try-generate.mjs    # 模板引擎：四种组合生成并自检
 node scripts/try-audit.mjs       # 规范化已有插件的审计
+node scripts/try-conform.mjs     # 标准与规范化：模板产物 ↔ lib/standard.js 对账，conform 的计划与应用
 node scripts/try-adopt.mjs       # adopt 的检查与改写
 node scripts/try-tool.mjs        # 桩上下文上挂载全部工具 + 安装守卫
 node scripts/try-sandbox.mjs     # 沙盒引擎，用假启动器
@@ -99,6 +100,8 @@ dsh-sandbox doctor            # 索引 vs 磁盘：home 在不在、marker 归�
 | `lib/rule-types.js` | 规则类型清单：检查器与卡片校验共用 | 源 |
 | `lib/errors-card.js` | `errors/` 卡片的解析与完整性校验 | 源 |
 | `lib/repo.js` | 建仓库 / 对齐仓库：默认公开 + `dsh-plugin` topic；exec 可注入所以能测 | 源 |
+| `lib/standard.js` | **标准的唯一写法**：一个标准项目有哪些文件、声明哪些规则、`package.json` 要满足什么 | 源 |
+| `lib/conform.js` | 规范化引擎：按标准审计一个已有项目，出计划（auto / decide / manual）并施加 auto 部分 | 源 |
 | `tools/index.js` | 工具定义与注册（8 个：`dsh_plugin_*` 6 + `dsh_project_check` + `dsh_repo`） | 源 |
 | `skills/` | 4 个 skill：`dsh-plugin-new`、`dsh-plugin-sandbox`、`dsh-plugin-fix-error`、`dsh-plugin-npm` | 源 |
 | `templates/bundle/` | 生成插件包的模板 + `recipe.json` 方案 | 源 |

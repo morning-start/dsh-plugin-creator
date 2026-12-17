@@ -1,7 +1,7 @@
 {
   "name": "bundle",
-  "version": 1,
-  "description": "A DSH plugin bundle: manifest, patch layer, entry module, locale dictionaries, icon, README, and optionally an example tool and a skill.",
+  "version": 2,
+  "description": "A DSH plugin bundle: manifest, patch layer, entry module, locale dictionaries, icon, README, marketplace claim, project checks, and release workflow — mounted either as one Host row (every preset) or as rows inside one preset (no Host row), optionally with an example tool and a skill.",
   "variables": [
     {
       "name": "withTool",
@@ -47,6 +47,13 @@
       "patternMessage": "use a semver range such as \"^0.3.0-rc.3\""
     },
     {
+      "name": "scope",
+      "default": "host",
+      "transform": "trim",
+      "pattern": "^(host|preset)$",
+      "patternMessage": "use \"host\" (one row mounted for every session) or \"preset\" (rows appended inside the Creator-mode preset, no Host row)"
+    },
+    {
       "name": "rowId",
       "derive": "rowId",
       "transform": "trim",
@@ -82,6 +89,14 @@
       "derive": "hasZh"
     },
     {
+      "name": "presetScope",
+      "derive": "presetScope"
+    },
+    {
+      "name": "shippedPresetBlock",
+      "derive": "shippedPresetBlock"
+    },
+    {
       "name": "summary",
       "derive": "summary"
     },
@@ -90,8 +105,20 @@
       "derive": "verify"
     },
     {
+      "name": "verifyConfig",
+      "derive": "verifyConfig"
+    },
+    {
       "name": "manifestFiles",
       "derive": "manifestFiles"
+    },
+    {
+      "name": "manifestExports",
+      "derive": "manifestExports"
+    },
+    {
+      "name": "marketLine",
+      "derive": "marketLine"
     },
     {
       "name": "localeTitleZh",
@@ -119,27 +146,47 @@
     {
       "from": "cordis.patch.yml.tpl",
       "to": "cordis.patch.yml",
-      "when": "!withSkill"
+      "when": "!withSkill && !presetScope"
     },
     {
       "from": "cordis.patch.skill.yml.tpl",
       "to": "cordis.patch.yml",
-      "when": "withSkill"
+      "when": "withSkill && !presetScope"
+    },
+    {
+      "from": "cordis.patch.preset.yml.tpl",
+      "to": "cordis.patch.yml",
+      "when": "!withSkill && presetScope"
+    },
+    {
+      "from": "cordis.patch.preset-skill.yml.tpl",
+      "to": "cordis.patch.yml",
+      "when": "withSkill && presetScope"
     },
     {
       "from": "index.js.tpl",
       "to": "index.js",
-      "when": "withTool"
+      "when": "withTool && !presetScope"
     },
     {
       "from": "index.min.js.tpl",
       "to": "index.js",
-      "when": "!withTool"
+      "when": "!withTool && !presetScope"
+    },
+    {
+      "from": "index.hostonly.js.tpl",
+      "to": "index.js",
+      "when": "presetScope"
     },
     {
       "from": "tools-example.js.tpl",
       "to": "tools/example.js",
       "when": "withTool"
+    },
+    {
+      "from": "tools-index.js.tpl",
+      "to": "tools/index.js",
+      "when": "withTool && presetScope"
     },
     {
       "from": "skill.md.tpl",
@@ -153,6 +200,11 @@
     {
       "from": "icon.svg",
       "to": "icon.svg"
+    },
+    {
+      "from": "market.json.tpl",
+      "to": "market.json",
+      "package": false
     },
     {
       "from": "gitignore.txt",
@@ -185,7 +237,10 @@
   "rules": [
     {
       "id": "recipe:placeholder-free",
-      "type": "placeholder-free"
+      "type": "placeholder-free",
+      "allow": [
+        "model"
+      ]
     },
     {
       "id": "recipe:files-listed",
@@ -197,6 +252,19 @@
       "type": "json-field",
       "path": "checks.json",
       "field": "rules"
+    },
+    {
+      "id": "recipe:standard-version",
+      "type": "json-field",
+      "path": "checks.json",
+      "field": "standard",
+      "equals": 2
+    },
+    {
+      "id": "recipe:market-line",
+      "type": "json-field",
+      "path": "market.json",
+      "field": "description.en"
     },
     {
       "id": "recipe:manifest",
@@ -214,6 +282,14 @@
       "id": "recipe:patch",
       "type": "file-exists",
       "path": "cordis.patch.yml"
+    },
+    {
+      "id": "recipe:patch-row",
+      "type": "file-contains",
+      "path": "cordis.patch.yml",
+      "contains": [
+        "{{packageName}}"
+      ]
     },
     {
       "id": "recipe:skill-name",

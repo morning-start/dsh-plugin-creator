@@ -1,3 +1,4 @@
+# dsh-plugin-creator:generated workflow - replace it wholesale when the template changes (the release:pipeline rule in checks.json guards its content)
 name: Release
 
 # Tag-driven release for a DSH plugin package. Copy this file to another plugin

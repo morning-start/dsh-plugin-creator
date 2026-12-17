@@ -5,7 +5,7 @@
   "tools": [
     {
       "name": "dsh_plugin_adopt",
-      "description": "Bring an existing DSH plugin project up to the standard without rewriting it. Audits the bundle and the standard files, then applies only the deterministic additions: a repository field from the git remote, the tag-driven release workflow, a starter checks.json containing only rules the project already passes, .gitignore entries, and a market.json draft. Never overwrites an existing file, refuses a dirty working tree, and is idempotent. Reports the decisions it will not make (which preset a tool belongs to, a leaked home path) and the manual items (preset patch drift). Defaults to a plan; pass mode \"apply\" to write.",
+      "description": "Measure an existing DSH plugin project against the standard template (generation 2) and bring it up to it: it plans, it does not rewrite the plugin. Reports every standard file, the manifest fields, whether the project declares the rules it already passes, and whether its release pipeline is the fixed one, then applies only the deterministic part — a repository field from the git remote, missing standard files rendered from the template (README, icon, locale, .gitignore, the release workflow), a checks.json assembled from rules the project already passes, missing rules merged into an existing checks.json, .gitignore entries, a market.json draft. Never reformats an existing file, never adds a rule the project fails, refuses a dirty working tree, and is idempotent; the one replacement is a release workflow carrying this toolkit's own marker. Everything else is reported as a decision (which preset a tool belongs to, whether it is published) or a manual item (preset patch drift after a DSH upgrade). Defaults to a plan; pass mode \"apply\" to write.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -39,6 +39,26 @@
               "plan",
               "apply"
             ]
+          },
+          "standard": {
+            "type": "integer"
+          },
+          "shape": {
+            "type": "object",
+            "properties": {
+              "scope": {
+                "type": "string"
+              },
+              "withTool": {
+                "type": "boolean"
+              },
+              "withSkill": {
+                "type": "boolean"
+              },
+              "hasZh": {
+                "type": "boolean"
+              }
+            }
           },
           "bundle": {
             "type": "object",
@@ -136,6 +156,8 @@
         "required": [
           "directory",
           "mode",
+          "standard",
+          "shape",
           "bundle",
           "actions",
           "decisions",
@@ -227,7 +249,7 @@
     },
     {
       "name": "dsh_plugin_new",
-      "description": "Create a new DSH plugin bundle from the standard template: package manifest, bundle patch, entry module, locale dictionaries, icon, README, and optionally an example tool and a skill. Deterministic — the same arguments always produce the same files. It runs dsh_plugin_check on the result and returns that report, so fix every reported failure before installing.",
+      "description": "Create a new DSH plugin bundle from the standard template: package manifest, bundle patch, entry module, locale dictionaries, icon, README, marketplace claim, checks.json, and release workflow — optionally an example tool and a skill. Deterministic: the same arguments always produce the same files. It runs dsh_plugin_check on the result and returns that report, so fix every reported failure before installing. Pass scope \"preset\" for a bundle that belongs to Creator mode only (no Host row).",
       "parameters": {
         "type": "object",
         "properties": {
@@ -278,6 +300,14 @@
           "withSkill": {
             "type": "boolean",
             "description": "Include a SKILL.md and a skill-provider row (default false). The skill is then listed in every preset, not only Creator mode."
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "host",
+              "preset"
+            ],
+            "description": "Where the bundle mounts. \"host\" (default) inserts one row that loads in every session, whatever its preset. \"preset\" overrides the Creator-mode preset and appends its rows inside it — no Host row — and generates tools/index.js plus the ./tools export those rows name. Use \"preset\" when the plugin exists for one mode only."
           },
           "force": {
             "type": "boolean",

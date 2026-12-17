@@ -771,6 +771,27 @@ try {
   })
   check('every bundled skill has a valid frontmatter', skillProblems.length === 0, skillProblems.join(', '))
 
+  // `placeholder-free` reads every generated file, and a bundle that restates a
+  // shipped preset carries DSH's own `{{model}}` persona token. `allow` permits
+  // that one token without weakening the rule for anything else; `exclude` skips
+  // a file wholesale.
+  console.log('\nplaceholder-free and DSH runtime tokens')
+  const tokenRoot = join(work, 'tokens')
+  mkdirSync(tokenRoot, { recursive: true })
+  writeFileSync(join(tokenRoot, 'patch.yml'), 'config:\n  prefix: You are a {{model}} model.\n')
+  writeFileSync(join(tokenRoot, 'broken.md'), 'leftover {{oops}}\n')
+  const plain = await runRules(tokenRoot, [{ id: 'ph', type: 'placeholder-free' }])
+  check('the shipped token fails without an allowance', plain.checks[0].status === 'fail', plain.checks[0].message)
+  const allowed = await runRules(tokenRoot, [{ id: 'ph', type: 'placeholder-free', allow: ['model'] }])
+  check('an allowance does not hide other leftovers',
+    allowed.checks[0].status === 'fail' && /oops/.test(allowed.checks[0].message) && !/model/.test(allowed.checks[0].message),
+    allowed.checks[0].message)
+  rmSync(join(tokenRoot, 'broken.md'))
+  const onlyAllowed = await runRules(tokenRoot, [{ id: 'ph', type: 'placeholder-free', allow: ['model'] }])
+  check('with only the allowed token it passes', onlyAllowed.checks[0].status === 'pass', onlyAllowed.checks[0].message)
+  const excluded = await runRules(tokenRoot, [{ id: 'ph', type: 'placeholder-free', exclude: ['patch.yml'] }])
+  check('exclude skips a file wholesale', excluded.checks[0].status === 'pass', excluded.checks[0].message)
+
   const manifest = JSON.parse(readFileSync(join(repo, 'package.json'), 'utf8'))
   check('the card lister ships with the package', (manifest.files ?? []).includes('scripts/list-errors.mjs'), JSON.stringify(manifest.files))
   check('the cards ship with the package', (manifest.files ?? []).includes('errors'), JSON.stringify(manifest.files))

@@ -1,5 +1,6 @@
 {
   "version": 1,
+  "standard": 2,
   "description": "Project checks for {{packageName}}. Run them with the dsh_project_check tool, or with scripts/check-project.mjs from dsh-plugin-creator. Rules are data; the rule reference is that package's docs/CHECKS.md.",
   "rules": [
     {
@@ -36,6 +37,7 @@
         ".gitignore",
         ".gitattributes",
         "checks.json",
+        "market.json",
         ".github/workflows/release.yml"
       ]
     },
@@ -43,7 +45,8 @@
       "id": "session:messages",
       "type": "session-message-identity",
       "root": "."
-    }, {
+    },
+    {
       "id": "release:pipeline",
       "type": "release-pipeline",
       "workflow": ".github/workflows/release.yml"

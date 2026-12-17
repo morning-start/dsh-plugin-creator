@@ -52,14 +52,16 @@ description: 把「我想加点什么」变成一个 DSH 插件：需求还模�
 
 ## 2. 两个决策要用户拍，不要自己定
 
-**工具给谁用？**
+**工具给谁用？**（这是 `scope` 参数，别再让用户生成完自己改 patch）
 
-- 模板默认：Host 行注册工具 → **所有预设**的会话都能看到。
-- 只给某一个预设：生成后自己改 `cordis.patch.yml`，覆写那个预设、把工具行挂进它的 `plugins`。要先告诉用户代价：patch 不做深合并，覆写意味着**整段复述**该预设的 plugins，DSH 升级后要重新同步（本仓库的 `cordis.patch.yml` 就是这种写法的现成例子）。
+- `scope: 'host'` → 插一行，**所有预设**的会话都能看到；
+- `scope: 'preset'` → 覆写创造模式预设、把行追加进它自己的 `plugins`，**没有 Host 行**，工具只在那一个模式里出现。这就是本仓库自己的形状，建议在「插件只为一个模式服务」时用它。
+
+`preset` 的代价要说清楚：patch 不做深合并，覆写意味着**整段复述**该预设的 plugins，DSH 升级后要重新同步（`node scripts/check-patch.mjs .` 会告诉你有没有漂）；而且目前只带创造模式（`preset-cordis`）这一份快照——要给别的预设用，得自己按同样写法抄那一份。
 
 **要不要 Skill？**
 
-`withSkill: true` 会插入一个 `dsh-skill-filesystem` provider。它只扫这个包的 `skills/`，但 skill 目录是**部署级**的：所有预设的会话都会列出来。用户要「只在我的模式里有这个 skill」，就把 provider 行搬进那个预设，别留在 Host 层。
+`withSkill: true` 会插入一个 `dsh-skill-filesystem` provider。`host` 作用域下它只扫这个包的 `skills/`，但 skill 目录是**部署级**的：所有预设的会话都会列出来；`preset` 作用域下 provider 行在预设里，只有那个模式列它。
 
 ## 3. 生成
 
@@ -70,8 +72,11 @@ dsh_plugin_new({
   description: '……做什么、从哪儿触发……',
   titleZh: '……', descriptionZh: '……',   // 中文用户一起给
   withTool: true, withSkill: false,
+  scope: 'host',                            // 或 'preset'：只进创造模式，没有 Host 行
 })
 ```
+
+产物除了清单、patch、入口、多语言、图标、README，还带 `market.json`（市场那一行声明，取描述的第一句）、`checks.json`（项目自己的规则）、`.github/workflows/release.yml`（tag 发版）。
 
 `dest` 不给就落在会话工作目录下。目标目录已存在且非空会直接拒绝；确实要覆盖，加 `force: true`（只覆盖模板生成的那些文件，不动别人的）。
 

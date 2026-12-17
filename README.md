@@ -27,11 +27,11 @@ plugin_manager  action: install_bundle  target: <这个检出的路径>
 
 **把模糊需求变成一个插件形态** —— 「我想让团队协作好一点」这种话直接生成，产出的包一定返工。所以先构思：**角色与入口**（操作者、执行者、被影响者分开写）→ **现有能力五态**（通 / 半 / 假 / 断 / 无，十有八九需求的一半 DSH 已经有了）→ **场景枚举**（八组基线，5–8 条）→ **边界八问**（空重并权断慢大旧）→ **形态判定**（工具 / 客户端半边 / 预设 / 预设级挂载 / skill / 配置）→ **排序**（新插件按频次，修既有按伤害）。产出七行决策记录，直接变成生成器的输入。方法内化自场景驱动的产品设计，不依赖外部技能存在。见 [references/conception.md](skills/dsh-plugin-new/references/conception.md)。
 
-**把已有插件补成标准项目** —— 生成器管从零开始，这个管另一半：已经写好的插件缺 `checks.json`、缺 CI、缺 `repository` 字段。它先审计，把发现分成**能机械补的**（从 git remote 推字段、复制那份通用 workflow、补 `.gitignore`）、**要人拍的**（工具挂哪个预设）、**只能报告的**（patch 随 DSH 升级漂移）。只写第一类，且文件存在就跳过、工作区脏就拒绝、跑第二遍零动作。起手 `checks.json` 里只放**这个项目当前已经通过的规则**——规范化不能顺手把项目变红。创造模式里说「把这个插件规范化」就能用，默认只出计划。见 [docs/ADOPT.md](docs/ADOPT.md)。
+**把已有插件收进同一套标准，并列出该修什么** —— 生成器管从零开始，这个管另一半：已经写好的插件，缺 `checks.json`、缺 CI、缺 `repository`、`checks.json` 里少了几条它其实早就满足的规则。它先把项目量到**同一份标准**上（和模板同一份数据，所以两边不会各说一套），把发现分成**能机械补的**（从 git remote 推字段、从模板渲染缺的文件、补 `.gitignore`、把已经通过的规则合并进 `checks.json`）、**要人拍的**（工具挂哪个预设、要不要发布）、**只能报告的**（patch 随 DSH 升级漂移、今天会红的规则——这就是优化清单）。只写第一类：文件存在就跳过、工作区脏就拒绝、跑第二遍零动作，而且**只写这个项目当前已经通过的东西**——规范化不能顺手把项目变红。唯一会替换的既有文件，是本工具自己打过标记的发布 workflow。创造模式里说「把这个插件规范化」就能用，默认只出计划。见 [docs/ADOPT.md](docs/ADOPT.md)。
 
 **把项目放到 GitHub 上，按市场的约定** —— 一个插件仓库默认是**公开**的，并且带 **`dsh-plugin` topic**：市场就是靠这个 topic 发现插件的，默认 private 等于让它找不到自己要用的东西。目录还没有 `origin` 时建仓库、对齐 `package.json` 的 `repository`、首次推送、补 topic，一条命令；已经有 `origin` 时不重建，只在可见性与目标不一致时改可见性、补 topic / 描述（幂等），把 `repository` 对齐成**单独一个提交**——**不推送**，推不推你决定。`plan` 只打印它会跑的 `gh` 命令，什么都不改。
 
-**起一个插件** —— 一次调用产出清单、bundle patch、入口模块、多语言字典、图标、README，按需带示例工具与 skill。确定性：同样输入永远同样产出。返回前先自检，所以结构报告和插件同一轮到齐。
+**起一个插件** —— 一次调用产出清单、bundle patch、入口模块、多语言字典、图标、README、市场声明 `market.json`、项目规则 `checks.json`、发布 workflow，按需带示例工具与 skill。**两种作用域**：`host` 插一行、每个会话都加载；`preset` 覆写创造模式预设、把行追加进它自己的插件列表、**没有 Host 行**——这个包自己就是后者。确定性：同样输入永远同样产出。返回前先自检，所以结构报告和插件同一轮到齐；标准与模板是同一份数据，产物每次都会被量回去，少一件就红——所以「模板」与「规范化」不可能各说一套。
 
 **知道它为什么装不上、显示不出来** —— 只读结构检查把问题一次报完，而不是遇到第一个就抛：清单字段、声明的 patch、locale 与图标导出、入口模块、详情文档、打包白名单。每项 pass / warn / fail。
 
@@ -191,7 +191,9 @@ lib/ui.js             CDP 客户端与无头浏览器（工具与 CLI 共用）
 lib/checks.js         项目规则加载与执行
 lib/release.js        发版就绪检查、打包、发布、演练
 lib/ship.js           ship：一条命令跑完整个发布顺序
-lib/adopt.js          规范化已有插件：审计、计划、只补标准件
+lib/standard.js        标准的唯一写法：文件、规则、清单要求（模板与规范化共用）
+lib/conform.js         规范化引擎：认形状、量标准、出计划（auto/decide/manual）、施加 auto
+lib/adopt.js           规范化的前台：audit / plan / apply 两个入口共用的词汇
 lib/market.js         插件市场条目：生成、校验、仓库状态
 templates/bundle/     bundle 方案：recipe.json + 每个变体一个模板
 skills/               挂进创造模式的 skill（new / sandbox / fix-error 三个）
@@ -209,7 +211,7 @@ scripts/              CLI 与回归检查（adopt.mjs 规范化已有项目）
 1. `dsh --profile desktop --dump-config` 里能看到一个插件列表以 `creator-tools`、`creator-skills` 结尾的 `preset-cordis`，且**没有** `creator-host` 这一行。
 2. **新开**一个创造模式会话，工具列表里有本包的工具，skill 列表里有 `dsh-plugin-new`、`dsh-plugin-sandbox`、`dsh-plugin-fix-error`、`dsh-plugin-npm`。
 3. 新开一个标准模式会话，一个都没有。
-4. 对本仓库跑 `node scripts/check-project.mjs .`，5 条规则全过。
+4. 对本仓库跑 `node scripts/check-project.mjs .`，全部规则通过。
 
 已有会话保留它创建时的组合；预设是在会话创建时解析的。
 
@@ -225,7 +227,7 @@ scripts/              CLI 与回归检查（adopt.mjs 规范化已有项目）
 
 | 阶段 | 已完成 | 待补 |
 |---|---|---|
-| **规范化检查** | 项目声明式规则（断链、locale 对齐、分层方向、console 卫生、契约漂移）；生成的包自带起手 `checks.json` | patch 的 YAML 语法、预设声明、skill frontmatter |
+| **规范化检查** | 项目声明式规则（断链、locale 对齐、分层方向、console 卫生、契约漂移）；生成的包自带起手 `checks.json`；已有项目按同一份标准补齐（`dsh_plugin_adopt`） | patch 的 YAML 语法、预设声明、skill frontmatter |
 | **集成测试** | CDP 截图 / 断言 / 真实点击输入；创造模式多出工具与 skill 已在真实会话确认 | 通过 Inspect 断言 slot 注册与主题 token |
 | **发版** | 按真实包面与 `engines.dsh` 的就绪检查；装 tarball 读回组合的沙盒演练 | 模板直接产出 `engines.dsh`，让不兼容在激活前被拒 |
 | **构思** | 内化的场景驱动方法（角色表、能力五态、场景枚举、边界八问、两套排序）+ 形态判定表 + 七行决策记录 | 仍是对话流程，没有机械校验；形态选错，后面全在为错误的形状服务 |
@@ -233,7 +235,7 @@ scripts/              CLI 与回归检查（adopt.mjs 规范化已有项目）
 基础设施：
 
 - `scripts/sync-preset.mjs` —— 从已安装的 DSH 重新生成出厂 `preset-cordis` 段落，而不是手工再抄一遍；
-- 模板变体：带客户端半边的 bundle（slot 注册）、自带预设声明的纯预设 bundle；
+- 模板变体：带客户端半边的 bundle（slot 注册）；
 - 可选的 `/new-plugin` 斜杠命令，前提是确认 `/` 菜单在目标宿主能渲染。
 
 ## 来源

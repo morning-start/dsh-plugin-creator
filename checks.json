@@ -1,5 +1,6 @@
 {
   "version": 1,
+  "standard": 2,
   "description": "Project checks for this bundle. Rules are data; see docs/CHECKS.md.",
   "rules": [
     {
