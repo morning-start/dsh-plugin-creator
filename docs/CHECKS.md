@@ -267,11 +267,13 @@ markdown 里的**相对链接**必须解析得到。跳过 `http(s)://`、`mailt
 
 实测来由：把 1194 行的 `tools/index.js` 按职责拆成 10 个文件之后，宿主里的工具全部消失，而 `node --check` 是绿的、`import()` 能成功、沙盒里也一切正常。真正的原因只有一个——**那个宿主进程比这次拆分更早启动**。这个判据在沙盒与静态检查里都抓不到，因为它们读取的都是**新**代码。
 
-`required: false` 让还没有 `tools/` 的项目不被这条规则打扰（生成器產出的是单文件 `tools/example.js`，天然安全）。`when: "withTool"` 让它只跟带工具的构建一起出现。
+`required: false` 让还没有 `tools/index.js` 的项目不被这条规则打扰（Host 作用域的生成产物是单文件 `tools/example.js`，天然安全；只有 `scope: preset` 才会生成 `tools/index.js`）。这条规则随每个包一起发出，属于自洽的守卫，不靠生成器注入 `when`。
 
 ### 通用规则（与方案引擎共用）
 
-`file-exists`、`file-absent`、`files-listed`、`placeholder-free`、`json-field`、`frontmatter-name`——语义见 [`SCHEMES.md`](SCHEMES.md)，同一套实现、同一套 pass/warn/fail。
+`file-exists`、`file-absent`、`file-contains`、`files-listed`、`placeholder-free`、`json-field`、`frontmatter-name`——语义见 [`SCHEMES.md`](SCHEMES.md)，同一套实现、同一套 pass/warn/fail。
+
+`placeholder-free` 有两个口子，都是为「产物里本来就有花括号」准备的：`allow` 放行指定 token（DSH 出货预设的 persona 里就写着 `{{model}}`，覆写它的 bundle 必须原样抄下来），`exclude` 整个文件跳过。**模板**那一侧的判定不吃这一套：`lib/generate.js` 只检查模板原文里的占位符，值里的花括号是数据。
 
 ### `contract-drift`
 
@@ -314,14 +316,14 @@ markdown 里的**相对链接**必须解析得到。跳过 `http(s)://`、`mailt
 | `docs:links` | ✅ |
 | `locale:parity` | 只在生成时给了中文（有 `locale/zh.json`）才加 |
 | `bundle:entry` / `bundle:patch` | ✅ |
-| `bundle:files-listed` | ✅（`exclude` 里显式列出 `.gitignore`、`.gitattributes`、`checks.json` 这些本地文件） |
+| `bundle:files-listed` | ✅（`exclude` 里显式列出 `.gitignore`、`.gitattributes`、`checks.json` / `dsh-checks.json`、`market.json`、发布 workflow 这些不进 tarball 的文件） |
 | `manifest:dsh-shape` | ✅ |
 | `inject:declared` / `depends:bare-name` / `session:custom-event` | ✅（`root: "."`，新包还没有 `lib/` 时扫到 0 个文件也算通过） |
 | `session:messages` | ✅ |
 | `release:pipeline` | ✅（生成的包带同一份 workflow） |
 | `errors:cards` / `templates:variants` | 不预置（前者要求 `errors/` 目录，后者要求 `templates/bundle/`） |
 
-模板两套（`checks.json.tpl` 无中文 / `checks.json.zh.tpl` 有中文）因此分别有 **10 / 11 条**规则。
+模板两套（`checks.json.tpl` 无中文 / `checks.json.zh.tpl` 有中文）因此分别有 **11 / 12 条**规则，并且都记一个 `standard` 版本号——`dsh_plugin_adopt` 靠它判断这个项目是不是旧的。
 
 两条设计取舍：
 

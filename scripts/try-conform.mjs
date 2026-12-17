@@ -195,6 +195,57 @@ try {
   check('the merged file still runs', (await runProjectChecks(ownerDest)).ok === true,
     JSON.stringify((await runProjectChecks(ownerDest)).checks.filter(entry => entry.status !== 'pass').map(entry => entry.id)))
 
+  // --- a declared entry and an unconventional checks file -------------------
+  //
+  // Found by running this against a real plugin: it exports `src/ui.mjs` as its
+  // entry and keeps no `index.js`, and a checks file may be either conventional
+  // name. A standard that demanded `index.js` would report a working package as
+  // broken, and `add-checks-json` would duplicate a file that is already there.
+  console.log('\na declared entry and an unconventional checks file')
+  const odd = join(work, 'odd-entry')
+  await scaffold({
+    dest: odd,
+    packageName: 'dsh-plugin-odd',
+    title: 'Odd',
+    description: 'A fixture whose entry and checks file are not where the template puts them.',
+  })
+  mkdirSync(join(odd, 'src'), { recursive: true })
+  writeFileSync(join(odd, 'src', 'main.js'), readFileSync(join(odd, 'index.js'), 'utf8'))
+  rmSync(join(odd, 'index.js'))
+  const oddManifest = JSON.parse(read(odd, 'package.json'))
+  oddManifest.exports['.'] = './src/main.js'
+  oddManifest.files = oddManifest.files.map(entry => (entry === 'index.js' ? 'src' : entry))
+  writeFileSync(join(odd, 'package.json'), `${JSON.stringify(oddManifest, null, 2)}\n`)
+  writeFileSync(join(odd, 'dsh-checks.json'), `${JSON.stringify({
+    version: 1,
+    rules: [{ id: 'docs:links', type: 'doc-links', exclude: ['\\.dsh-memory/'] }],
+  }, null, 2)}\n`)
+  rmSync(join(odd, 'checks.json'))
+  git(odd, 'init', '-q')
+  git(odd, 'add', '-A')
+  git(odd, 'commit', '-q', '-m', 'odd layout')
+  const oddAudit = await auditConformance(odd)
+  check('the declared entry counts as the entry module',
+    oddAudit.items.some(entry => entry.id === 'file:src/main.js' && entry.status === 'pass')
+      && !oddAudit.items.some(entry => entry.id === 'file:index.js'),
+    JSON.stringify(oddAudit.items.filter(entry => entry.id.startsWith('file:')).map(entry => entry.id)))
+  const oddPlan = planConformance(oddAudit)
+  check('a checks file under the other conventional name is not duplicated',
+    !oddPlan.actions.some(action => action.id === 'add-checks-json'), JSON.stringify(ids(oddPlan)))
+  check('and the merge targets the file that exists',
+    oddPlan.actions.some(action => action.id === 'merge-checks-rules' && action.path === 'dsh-checks.json'),
+    JSON.stringify(oddPlan.actions.map(action => `${action.id}:${action.path}`)))
+  await applyConformance(oddPlan)
+  check('the merge wrote the conventional name it found', !existsSync(join(odd, 'checks.json')))
+  const oddDeclared = JSON.parse(read(odd, 'dsh-checks.json'))
+  check('and the rules landed there', oddDeclared.rules.length === standardRules(oddAudit.shape).length,
+    `${oddDeclared.rules.length} of ${standardRules(oddAudit.shape).length}`)
+  check('the entry rule points at the declared entry, not the template\'s filename',
+    oddDeclared.rules.find(rule => rule.id === 'bundle:entry')?.path === 'src/main.js',
+    JSON.stringify(oddDeclared.rules.find(rule => rule.id === 'bundle:entry')))
+  check('the merged file still runs', (await runProjectChecks(odd)).ok === true,
+    JSON.stringify((await runProjectChecks(odd)).checks.filter(entry => entry.status !== 'pass').map(entry => entry.id)))
+
   // --- the release workflow: ours to replace, theirs to report -------------
   console.log('\nthe release workflow')
   const oursStale = makeRepo('ours-stale', {

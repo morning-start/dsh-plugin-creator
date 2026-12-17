@@ -37,6 +37,7 @@
         ".gitignore",
         ".gitattributes",
         "checks.json",
+        "dsh-checks.json",
         "market.json",
         ".github/workflows/release.yml"
       ]
